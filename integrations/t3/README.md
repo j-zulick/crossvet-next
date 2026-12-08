@@ -1,6 +1,6 @@
 # Crossvet in T3 Code (MCP)
 
-**Verified on T3 Code 0.1.15 with its Codex agent.** T3 started Crossvet as an MCP server over stdio from the settings entry below. Two keyless `decide_claim` calls in T3 matched the CLI each time, on 3.11.0 and on the reviewed 1.0.0 code that the v1.0.0 tag contains. The same runs also checked routing with the optional BlockRun ranker on and off. Direct MCP stdio replay matched the CLI on all seven example packets.
+**Verified on T3 Code 0.1.15 with its Codex agent.** T3 started Crossvet as an MCP server over stdio from the settings entry below. Two keyless `decide_claim` calls in T3 matched the CLI each time: on 3.11.0, on the reviewed 1.0.0 code that the v1.0.0 tag contains, and on the published v1.0.0 wheel. The same runs also checked routing with the optional BlockRun ranker on and off. Direct MCP stdio replay matched the CLI on all seven example packets.
 
 Add Crossvet to `~/.t3/userdata/settings.json` under `mcpServers`:
 
@@ -23,6 +23,12 @@ To go back to the 3.x line, use 3.11.1, which has the same per-call cap fix as 1
 uv tool install --force "git+https://github.com/j-zulick/crossvet@v3.11.1"
 ```
 
-Then set `command` to that executable, restart T3 and run the check above.
+Then set `command` to that executable, open a new T3 thread and run the check above.
 
-**Status: rolling back to 3.11.1 inside T3 is pending.** The T3 runs verified a rollback to 3.11.0 only. 3.11.1 was checked from the command line and by direct MCP stdio, but not yet in a T3 thread.
+**Verified in T3 on 2026-12-08** (T3 Code 0.1.15, Codex agent), using the published v1.0.0 and v3.11.1 wheels, each in its own environment, with native routing and no keys:
+
+1. With `command` set to the 1.0.0 executable, a new T3 thread started `crossvet mcp` from it. Both `decide_claim` checks matched the CLI.
+2. Rollback: with `command` set to the 3.11.1 executable, a new thread started 3.11.1, and its `decide_claim` result matched the CLI.
+3. Restore: with `command` set back to the 1.0.0 executable, the settings file was byte-identical to the 1.0.0 entry verified in step 1, so new threads start 1.0.0 again.
+
+T3 starts the MCP server when a thread starts, so open a new thread after changing `command`.
