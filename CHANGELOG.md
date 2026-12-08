@@ -4,6 +4,9 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+### Fixed
+- `crossvet handoff <agent> <task>` now exits 1 when the handoff it waited for did not finish cleanly (failed, timed out, stopped or lost, or a Herdr handoff still running when the wait ends). It used to exit 0 whatever happened, so a script could not tell a failed handoff from a good one. `handoff status`, `result` and `stop` still exit 0.
+
 ### Docs
 - The 1.0.0 entry carries its release date; it was released on 2026-12-08.
 - Rolling back from 1.0.0 now points to 3.11.1, which has the per-call cap fix. 3.11.0 does not.
