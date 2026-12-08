@@ -1,0 +1,22 @@
+version: 2
+updates:
+  - package-ecosystem: "uv"
+    directory: "/"
+    open-pull-requests-limit: 3
+    schedule:
+      interval: "monthly"
+    ignore:
+      # build-system requirement in pyproject.toml; Dependabot's uv updater can't change it
+      - dependency-name: "setuptools"
+    groups:
+      # one pull request a month for all Python updates
+      python:
+        patterns: ["*"]
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    open-pull-requests-limit: 3
+    schedule:
+      interval: "monthly"
+    groups:
+      actions:
+        patterns: ["*"]

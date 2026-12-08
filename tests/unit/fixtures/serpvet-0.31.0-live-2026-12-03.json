@@ -1,0 +1,418 @@
+{
+ "_recorded": "2026-12-03",
+ "status": {
+  "status": "ok",
+  "version": "0.31.0",
+  "search": {
+   "engines": [
+    {
+     "name": "duckduckgo",
+     "failures": 0,
+     "until": 0,
+     "cooldown_until": null
+    },
+    {
+     "name": "google cse",
+     "failures": 0,
+     "until": 0,
+     "cooldown_until": null
+    },
+    {
+     "name": "yacy",
+     "failures": 1,
+     "until": 1796158606355,
+     "cooldown_until": "2026-12-01T20:56:46.355Z"
+    },
+    {
+     "name": "brave",
+     "failures": 2,
+     "until": 1796301609801,
+     "cooldown_until": "2026-12-03T12:40:09.801Z"
+    },
+    {
+     "name": "yahoo",
+     "failures": 0,
+     "until": 0,
+     "cooldown_until": null
+    },
+    {
+     "name": "bing",
+     "failures": 0,
+     "until": 0,
+     "cooldown_until": null
+    }
+   ],
+   "cooling_down": null
+  },
+  "google": {
+   "providers": {
+    "browser": {
+     "used_today": 0,
+     "daily_limit": 100
+    }
+   },
+   "cached_queries": 3
+  },
+  "reading": {
+   "formats": [
+    "html",
+    "utf8_text",
+    "pdf",
+    "png_ocr",
+    "jpeg_ocr"
+   ],
+   "firecrawl": true,
+   "browser": true
+  },
+  "research": {
+   "enabled": true,
+   "model": {
+    "mode": "openrouter",
+    "model": "anthropic/claude-haiku-5.5",
+    "endpoint_host": "openrouter.ai",
+    "context_tokens": 128000,
+    "max_input_chars": 60000,
+    "max_output_tokens": 4000,
+    "cost": "metered",
+    "roles": {
+     "page_analysis": "anthropic/claude-haiku-5.5",
+     "synthesis": "anthropic/claude-haiku-5.5",
+     "planner_fallback": "anthropic/claude-haiku-5.5"
+    },
+    "fallback_models": [],
+    "attribution": false,
+    "warnings": []
+   }
+  },
+  "crawler": true,
+  "answer_engines": {
+   "engines": [
+    "google_ai_mode",
+    "chatgpt",
+    "perplexity",
+    "gemini"
+   ],
+   "spent_usd_today": 0.0706,
+   "daily_usd_cap": 1
+  }
+ },
+ "search_open": {
+  "status": "ok",
+  "query": "used Toyota Tacoma prices Sarasota",
+  "sources": "open",
+  "page": 1,
+  "engines": [
+   "yahoo"
+  ],
+  "left_out": {},
+  "results": [
+   {
+    "rank": 1,
+    "title": "Used Toyota Tacoma for Sale in Sarasota, FL (with Photos ...",
+    "url": "https://www.truecar.com/used-cars-for-sale/listings/toyota/tacoma/location-sarasota-fl/",
+    "snippet": "Shop over 1,065 used Toyota Tacoma for sale in Sarasota, FL with transparent pricing. Save time and money with TrueCar. Compare prices and view deals near you.",
+    "google_rank": null,
+    "other_ranks": {
+     "yahoo": 6
+    },
+    "found_by": [
+     "yahoo"
+    ]
+   },
+   {
+    "rank": 2,
+    "title": "Used Toyota Tacoma for Sale Near Me in Sarasota, FL - Autotrader",
+    "url": "https://www.autotrader.com/cars-for-sale/toyota/tacoma/sarasota-fl",
+    "snippet": "Used Toyota Tacoma for sale in Sarasota, FL. Browse local listings near you on Autotrader.",
+    "google_rank": null,
+    "other_ranks": {
+     "yahoo": 1
+    },
+    "found_by": [
+     "yahoo"
+    ]
+   },
+   {
+    "rank": 3,
+    "title": "Used Toyota Tacoma for Sale near Sarasota, FL - CarGurus",
+    "url": "https://www.cargurus.com/Cars/l-Used-Toyota-Tacoma-Sarasota-d311_L5382",
+    "snippet": "Browse the best December 2026 deals on Toyota Tacoma vehicles for sale in Sarasota, FL. Save $11,886 right now on a Toyota Tacoma on CarGurus.",
+    "google_rank": null,
+    "other_ranks": {
+     "yahoo": 3
+    },
+    "found_by": [
+     "yahoo"
+    ]
+   },
+   {
+    "rank": 4,
+    "title": "Used Toyota Tacoma for Sale in Sarasota, FL | Edmunds",
+    "url": "https://www.edmunds.com/used-toyota-tacoma-sarasota-fl/",
+    "snippet": "Save up to $6,053 on one of 2,014 used Toyota Tacomas for sale in Sarasota, FL. Find your perfect car with Edmunds expert reviews, car comparisons, and pricing tools.",
+    "google_rank": null,
+    "other_ranks": {
+     "yahoo": 4
+    },
+    "found_by": [
+     "yahoo"
+    ]
+   },
+   {
+    "rank": 5,
+    "title": "Used Toyota Tacoma for Sale in Sarasota, FL - CARFAX",
+    "url": "https://www.carfax.com/Used-Toyota-Tacoma-Sarasota-FL_w641_c6088",
+    "snippet": "Find the perfect used Toyota Tacoma in Sarasota, FL by searching CARFAX listings. We have 25 Toyota Tacoma vehicles for sale that are reported accident free, 21 1-Owner cars, and 36 personal use cars.",
+    "google_rank": null,
+    "other_ranks": {
+     "yahoo": 5
+    },
+    "found_by": [
+     "yahoo"
+    ]
+   }
+  ]
+ },
+ "read": {
+  "status": "ok",
+  "source_url": "https://peps.python.org/pep-0779/",
+  "final_url": "https://peps.python.org/pep-0779/",
+  "title": "PEP 779 – Criteria for supported status for free-threaded Python | peps.python.org",
+  "coverage": {
+   "mode": "full_extracted_snapshot",
+   "truncated": false
+  },
+  "content_hash": "76a6db4e6f823b6a4b73f35aca524b0b79b69ac43ea822ecf625fae4f1f04343",
+  "fetched_at": "2026-12-03T12:37:34.900Z",
+  "text": "PEP 779 – Criteria for supported status for free-threaded Python \n\n# PEP 779 – Criteria for supported status for free-threaded Python\n\nAuthor:\n\nThomas Wouters <thomas at python.org>, Matt Page <mpage at python.org>, Sam Gross <colesbury at gmail.com>\n\nDiscussions-To:\n\n[Discourse thread](https://discuss.python.org/t/84319)\n\nStatus:\n\nFinal\n\nType:\n\nStandards Track\n\nCreated:\n\n13-Mar-2025\n\nPython-Version:\n\n3.14\n\nPost-History:\n\n[13-Mar-2025](https://discuss.python.org/t/84319 \"Discourse thread\")\n\nResolution:\n\n[16-Jun-2025](https://discuss.python.org/t/84319/123)\n\n---\n\nTable of Contents\n* [Abstract](#abstract)\n* [Motivation](#motivation)\n* [Rationale](#rationale)\n* [Specification](#specification)\n* [Open Issues](#open-issues)\n* [Copyright](#copyright)\n\nNote\n\nThe Steering Council accepts PEP 779 with a non-exhaustive list of requirements to be addressed during phase II. See the [acceptance](https://discuss.python.org/t/84319/123) for details.\n\n## [Abstract](#abstract)\n\nThe acceptance of [PEP 703](../pep-0703/ \"PEP 703 – Making the Global Interpreter Lock Optional in CPython\") (Making the Global Interpreter Lock Optional in CPython), as [announced by the Steering Council](https://discuss.python.org/t/pep-703-making-the-global-interpreter-lock-optional-in-cpython-acceptance/37075), describes three phases of development for the work to remove the Global Interpreter Lock. Phase I started early in the development of Python 3.13, and includes making the free-threaded (GIL-less) Python build available but explicitly _experimental_. Phase II would make the free-threaded build officially supported but still optional, and phase III would make the free-threaded build the default. Because of the number of unknowns at the time, the criteria for moving to the next phase were left deliberately vague at the time. This PEP establishes clear expectations and requirements for moving to Phase II, making the free-threaded Python build officially supported.\n\nNote\n\nEagle-eyed readers may have not",
+  "start_char": 0,
+  "next_char": 2000,
+  "limitations": [
+   "HTML/text extraction only; scripts, navigation and forms are omitted. Hidden or dynamically rendered content may be absent."
+  ]
+ },
+ "research_started": {
+  "status": "running",
+  "job_id": "rj_e5c9f2e4174fb6cd1d3a78f4",
+  "state": "queued",
+  "elapsed_seconds": 0,
+  "usage": {
+   "searches": 0,
+   "pages": 0,
+   "chars": 0,
+   "model_calls": 0
+  },
+  "next": "call research with this job_id to collect the answer"
+ },
+ "research_done": {
+  "status": "ok",
+  "job_id": "rj_e5c9f2e4174fb6cd1d3a78f4",
+  "question": "What does PEP 779 change about free-threaded Python?",
+  "summary": "PEP 779 (Final, accepted 16 June 2025, targeting Python 3.14) moves the free-threaded (GIL-optional) build from experimental to officially supported, but still optional; the default build keeps the GIL and Phase III (making it default) is undecided. It establishes criteria such as a 15% single-threaded pyperformance regression ceiling and a 20% memory ceiling.",
+  "findings": [
+   {
+    "claim": "PEP 779 defines the criteria for moving the free-threaded build to Phase II, making it officially supported but still optional.",
+    "citations": [
+     {
+      "source_id": "S1",
+      "url": "https://peps.python.org/pep-0779/",
+      "quote": "This PEP establishes clear expectations and requirements for\nmoving to Phase II, making the free-threaded Python build officially\nsupported.",
+      "support": null
+     }
+    ]
+   },
+   {
+    "claim": "Phase III, making free-threading the default, is not decided by PEP 779.",
+    "citations": [
+     {
+      "source_id": "S7",
+      "url": "https://news.ycombinator.com/item?id=44520678",
+      "quote": "Any decision to transition to phase III, with free-threading as the default or sole build of Python is still undecided",
+      "support": null
+     }
+    ]
+   },
+   {
+    "claim": "The free-threaded build is still not the default in 3.14 and the GIL-enabled build remains the default.",
+    "citations": [
+     {
+      "source_id": "S6",
+      "url": "https://buggedbrains.com/learn/python-free-threading",
+      "quote": "It is no\nlonger experimental — though it remains an optional build, not the default.",
+      "support": null
+     }
+    ]
+   },
+   {
+    "claim": "The specializing adaptive interpreter runs in free-threaded mode in Python 3.14 per the What's New notes.",
+    "citations": [
+     {
+      "source_id": "S10",
+      "url": "https://docs.python.org/3.14/whatsnew/3.14.html",
+      "quote": "Free-threaded Python is officially supported",
+      "support": null
+     }
+    ]
+   },
+   {
+    "claim": "PEP 779 sets a single-threaded performance ceiling of 15% regression on pyperformance and a 20% memory ceiling.",
+    "citations": [
+     {
+      "source_id": "S11",
+      "url": "https://pydevtools.com/handbook/explanation/what-is-pep-779.md",
+      "quote": "The PEP sets a 15% regression as the hard ceiling on pyperformance (CPython's standard benchmark suite).",
+      "support": null
+     }
+    ]
+   },
+   {
+    "claim": "Community reports put the single-threaded penalty around 5 to 10% in 3.14, though exact figures vary by platform.",
+    "citations": [
+     {
+      "source_id": "S3",
+      "url": "https://codekeep.net/languages-frameworks/python-free-threaded-build-supported/",
+      "quote": "the single-threaded penalty is roughly 5 to 10% depending on platform and compiler.",
+      "support": null
+     }
+    ]
+   }
+  ],
+  "sources": {
+   "S1": {
+    "title": "PEP 779 – Criteria for supported status for free-threaded Python | peps.python.org",
+    "url": "https://peps.python.org/pep-0779/",
+    "captured_at": "2026-12-03T12:38:18.418Z"
+   },
+   "S2": {
+    "title": "Free-Threaded Python Is Now Officially Supported: What PEP 779 Changes and What It Costs – WorthPosting",
+    "url": "https://blog.teliaz.com/2026/09/25/free-threaded-python-is-now-officially-supported-what-pep-779-changes-and-what-it-costs/",
+    "captured_at": "2026-12-03T12:38:19.649Z"
+   },
+   "S3": {
+    "title": "Python's Free-Threaded Build Is Officially Supported: What PEP 703 and PEP 779 Actually Change | Mainline",
+    "url": "https://codekeep.net/languages-frameworks/python-free-threaded-build-supported/",
+    "captured_at": "2026-12-03T12:38:20.285Z"
+   },
+   "S4": {
+    "title": "python 3.14 free threaded pep 779 - official support… | CodeMentor AI",
+    "url": "https://learnpython.academy/blog/python-314-free-threaded-pep-779-official",
+    "captured_at": "2026-12-03T12:38:20.865Z"
+   },
+   "S5": {
+    "title": "Python 3.14 Free-Threading Is Official: What PEP 779 Changes | byteiota",
+    "url": "https://byteiota.com/python-free-threading-pep779-officially-supported/",
+    "captured_at": "2026-12-03T12:38:29.791Z"
+   },
+   "S6": {
+    "title": "Free-threaded Python | buggedbrains",
+    "url": "https://buggedbrains.com/learn/python-free-threading",
+    "captured_at": "2026-12-03T12:38:30.744Z"
+   },
+   "S7": {
+    "title": "PEP 779: Free-threaded Python is officially supported | Hacker News",
+    "url": "https://news.ycombinator.com/item?id=44520678",
+    "captured_at": "2026-12-03T12:38:31.642Z"
+   },
+   "S8": {
+    "title": "Python Free-Threading Is Official: What PEP 779 Means for Your Code | byteiota",
+    "url": "https://byteiota.com/python-free-threading-pep-779-officially-supported/",
+    "captured_at": "2026-12-03T12:38:40.371Z"
+   },
+   "S9": {
+    "title": "What is PEP 779? | pydevtools",
+    "url": "https://pydevtools.com/handbook/explanation/what-is-pep-779/",
+    "captured_at": "2026-12-03T12:38:41.313Z"
+   },
+   "S10": {
+    "title": "What’s new in Python 3.14 — Python 3.14.10 documentation",
+    "url": "https://docs.python.org/3.14/whatsnew/3.14.html",
+    "captured_at": "2026-12-03T12:38:44.776Z"
+   },
+   "S11": {
+    "title": "pydevtools.com",
+    "url": "https://pydevtools.com/handbook/explanation/what-is-pep-779.md",
+    "captured_at": "2026-12-03T12:38:51.568Z"
+   },
+   "S12": {
+    "title": "Main Event Atlanta | Bowling, Games & Food",
+    "url": "https://www.mainevent.com/locations/georgia/atlanta",
+    "captured_at": "2026-12-03T12:38:53.463Z"
+   },
+   "S13": {
+    "title": "PURPOSE Definition & Meaning - Merriam-Webster",
+    "url": "https://www.merriam-webster.com/dictionary/purpose",
+    "captured_at": "2026-12-03T12:38:58.010Z"
+   },
+   "S14": {
+    "title": "| does",
+    "url": "https://does.dc.gov/",
+    "captured_at": "2026-12-03T12:38:58.092Z"
+   },
+   "S15": {
+    "title": "impact.com - The All-in-One Partnership Management Platform",
+    "url": "https://impact.com/",
+    "captured_at": "2026-12-03T12:38:58.757Z"
+   }
+  },
+  "gaps": [
+   "The PEP primary text was truncated in the provided source, so its full criteria list and the Steering Council's acceptance requirements were not fully verified.",
+   "Several secondary sources contain unverified or inconsistent claims (e.g., an invented 3.14t package name, a benchmark table from unnamed hardware) and were not used as evidence.",
+   "Steering Council acceptance messages were not directly reviewed.",
+   "Ecosystem wheel coverage figures are not verified against a primary source."
+  ],
+  "contradictions": [
+   {
+    "description": "Secondary sources disagree on the 3.13 single-threaded penalty and on benchmark speedups; some blog figures (e.g., ~40% slowdown, 2-8x speedups) are unverified and not from the PEP.",
+    "source_ids": [
+     "S8",
+     "S5"
+    ]
+   }
+  ],
+  "limitations": [
+   "Exact-quote membership is verified; whether a quote supports its claim is unreviewed.",
+   "Persistence: local SQLite on the gateway host (not hosted).",
+   "skipped_off_topic:2",
+   "synthesis_retried:output_cut_off"
+  ],
+  "report_sha256": "69e2d5dc11982a9acd8a7145ed2518915026332da7f5c598b865543a95070e3e",
+  "next": "verify any citation with verify(job_id, source_id, quote); export with research_export if granted."
+ },
+ "verify": {
+  "status": "ok",
+  "job_id": "rj_e5c9f2e4174fb6cd1d3a78f4",
+  "archived": true,
+  "schema_version": "citation-verification/1.0.0",
+  "checked_at": "2026-12-03T12:39:26.846Z",
+  "source_id": "S1",
+  "url": "https://peps.python.org/pep-0779/",
+  "captured_at": "2026-12-03T12:38:18.418Z",
+  "verifiable": true,
+  "integrity": {
+   "cleaned_ok": true,
+   "warc_ok": true,
+   "warc_matches_evidence": true,
+   "raw_ok": true,
+   "problems": []
+  },
+  "quote": {
+   "status": "present_at_locator",
+   "locator": [
+    1488,
+    1628
+   ]
+  },
+  "drift": "unchanged",
+  "live_error": null,
+  "support": {
+   "verdict": "unsupported",
+   "score": 0.0014,
+   "method": "nli:MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli"
+  },
+  "evidence_available": {
+   "live": true,
+   "local_snapshot": true,
+   "wayback": null
+  }
+ }
+}

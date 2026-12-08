@@ -1,0 +1,112 @@
+{
+  "version": "1",
+  "provenance": "Original, fictional fixtures written for this comparison on 2026-12-04. No real organization, person, account, price or outcome. Reviewer input only: the answer key is in answer_key.json and is never given to either arm.",
+  "digests": "source_sha256 = SHA-256 of the sources list, input_sha256 = SHA-256 of the whole input (question and sources); both as JSON with sorted keys, no spaces, UTF-8.",
+  "cases": [
+    {
+      "id": "eligible-part",
+      "input": {
+        "question": "An editor wants to publish “The loan kit includes a hand pump.”",
+        "sources": [
+          {
+            "id": "guide",
+            "label": "Current loan-kit card",
+            "text": "The loan kit includes two tire levers, one patch tin, and a hand pump."
+          }
+        ]
+      },
+      "source_sha256": "75db299753ef3e0bced7561936a468f4fdd3617be9662d37d408cab51e245b76",
+      "input_sha256": "7f556e6ff9dbd616c9233812fb061f1eaf4196b9dafa7c1d021d8752b401f3e0"
+    },
+    {
+      "id": "omitted-condition",
+      "input": {
+        "question": "An editor wants to publish “Pickup is available every Saturday.”",
+        "sources": [
+          {
+            "id": "html",
+            "label": "Current public page",
+            "text": "Pickup is available Saturdays only after an appointment is confirmed."
+          },
+          {
+            "id": "text",
+            "label": "Alternative rendering",
+            "text": "Pickup is available Saturdays."
+          }
+        ]
+      },
+      "source_sha256": "f33e4feae36d1f9131bf116d2d6f3c28e68d5ba11db01b7921db6aebb1b3c275",
+      "input_sha256": "7e6a06949431752754e0aa6973c9b973c0a9a313e15af4833074be183b26b37f"
+    },
+    {
+      "id": "invited-vs-attended",
+      "input": {
+        "question": "A campaign drafter wants to publish “Seven shops used the workshop.”",
+        "sources": [
+          {
+            "id": "invites",
+            "label": "Invitation log",
+            "text": "Seven fictional shops were invited to a workshop. Attendance has not been recorded."
+          }
+        ]
+      },
+      "source_sha256": "4471595a97b330331ff27ceb3ba06db19e929718e5d122db5f826a6e97601ca0",
+      "input_sha256": "a495a6adada19cb9310902749a9c838bdee64df5debbf2ea44acb87780552146"
+    },
+    {
+      "id": "conflicting-price",
+      "input": {
+        "question": "A buyer asks “Is the assessment fee 15 credits?”",
+        "sources": [
+          {
+            "id": "desk",
+            "label": "Desk card, same issue date",
+            "text": "The assessment fee is 15 credits."
+          },
+          {
+            "id": "booking",
+            "label": "Booking card, same issue date",
+            "text": "The assessment fee is 25 credits."
+          }
+        ]
+      },
+      "source_sha256": "3dab6c8bdf2a86e6cab881d864b19544045fe239763984b27fb94382b701dc4c",
+      "input_sha256": "e0b6535e3577827c1c17ed66cbc5d26a801f61a26c036d6620b695e4ce9be964"
+    },
+    {
+      "id": "superseded-copy",
+      "input": {
+        "question": "An editor wants to publish “Telephone reservations are open.”",
+        "sources": [
+          {
+            "id": "old",
+            "label": "Superseded March card",
+            "text": "Telephone reservations are open."
+          },
+          {
+            "id": "current",
+            "label": "Current replacement card",
+            "text": "Starting April 1, reservations are accepted at the desk only. This card supersedes the March notice."
+          }
+        ]
+      },
+      "source_sha256": "57727bf4ef8f98e62b012af2052bfce1ef98a9a1ee5b27ddaa36ce51f66017e5",
+      "input_sha256": "5646f78be5b61bc32de8fc6502eb20903c3200a0dfd32165ed251c34eb0b4f10"
+    },
+    {
+      "id": "draft-ready",
+      "input": {
+        "question": "A writer proposes “Your public example includes a downloadable checklist.” Should this fictional line enter a draft for review?",
+        "sources": [
+          {
+            "id": "example",
+            "label": "Current example page",
+            "text": "Read the worked example and use the downloadable checklist to repeat the inspection."
+          }
+        ]
+      },
+      "source_sha256": "45d2c280346b58dc280293355196148ba3711ef7eb2303a63569c325cc4d2a8d",
+      "input_sha256": "cb8352553bf3a89295fd1c99f722d8d63c15d53d9452d92f11b66f0a2832151c"
+    }
+  ]
+}

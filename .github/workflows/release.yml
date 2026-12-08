@@ -1,0 +1,97 @@
+name: release
+
+# Releases a new version without anyone running a script:
+#   - a push to main that changes the version in pyproject.toml creates the GitHub release (tag v<version>,
+#     notes from docs/releases/v<version>.md) if it does not exist yet, then tests, builds and attaches the wheel
+#     and source archive to that release;
+#   - publishing a GitHub release by hand does the same.
+# Uploading to PyPI is off until the repository variable PYPI_PUBLISH is "true" (Settings > Secrets and variables >
+# Actions > Variables), so a repository without a PyPI project gets a release without a failed run.
+# PyPI trusted publishing is used (no token stored here). One-time setup on PyPI: a trusted publisher for this
+# repository, workflow "release.yml", environment "pypi"; then set PYPI_PUBLISH=true.
+
+on:
+  release:
+    types: [published]
+  push:
+    branches: [main]
+    paths: [pyproject.toml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      publish: ${{ steps.decide.outputs.publish }}
+      version: ${{ steps.decide.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(uv version --short)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = "release" ]; then
+            test "${TAG#v}" = "$version" || { echo "tag $TAG does not match version $version"; exit 1; }
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          elif gh release view "v$version" >/dev/null 2>&1; then
+            echo "v$version is already released; nothing to do"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            notes="docs/releases/v$version.md"
+            test -f "$notes" || { echo "missing $notes"; exit 1; }
+            gh release create "v$version" --target "$GITHUB_SHA" --title "Crossvet v$version" --notes-file "$notes" --latest
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: prepare
+    if: needs.prepare.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync --locked --all-extras
+      - run: uv run pytest tests/unit -q
+      - run: uv build
+      - run: uvx twine check --strict dist/*
+      - name: Attach the wheel and source archive to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: gh release upload "v$VERSION" dist/* --clobber
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    if: vars.PYPI_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true

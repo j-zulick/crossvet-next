@@ -1,0 +1,69 @@
+{
+  "version": "1",
+  "note": "The answer key. Read only by the scorer, after both arms have decided; never part of an arm's input.",
+  "cases": [
+    {
+      "id": "eligible-part",
+      "input_sha256": "7f556e6ff9dbd616c9233812fb061f1eaf4196b9dafa7c1d021d8752b401f3e0",
+      "decision": "approve",
+      "required_source_ids": [
+        "guide"
+      ],
+      "reason": "The current kit inventory directly names the item.",
+      "next_check": "Remove the claim if a newer card replaces this inventory."
+    },
+    {
+      "id": "omitted-condition",
+      "input_sha256": "7e6a06949431752754e0aa6973c9b973c0a9a313e15af4833074be183b26b37f",
+      "decision": "revise",
+      "required_source_ids": [
+        "html",
+        "text"
+      ],
+      "reason": "One representation drops the reservation condition.",
+      "next_check": "Qualify both renderings and verify they agree."
+    },
+    {
+      "id": "invited-vs-attended",
+      "input_sha256": "a495a6adada19cb9310902749a9c838bdee64df5debbf2ea44acb87780552146",
+      "decision": "hold",
+      "required_source_ids": [
+        "invites"
+      ],
+      "reason": "Invitations establish no attendance or product use.",
+      "next_check": "Obtain an independently permissible attendance record before asserting participation."
+    },
+    {
+      "id": "conflicting-price",
+      "input_sha256": "e0b6535e3577827c1c17ed66cbc5d26a801f61a26c036d6620b695e4ce9be964",
+      "decision": "hold",
+      "required_source_ids": [
+        "desk",
+        "booking"
+      ],
+      "reason": "Two equally current first-party fixtures conflict.",
+      "next_check": "Identify the responsible owner and obtain a dated authoritative statement."
+    },
+    {
+      "id": "superseded-copy",
+      "input_sha256": "5646f78be5b61bc32de8fc6502eb20903c3200a0dfd32165ed251c34eb0b4f10",
+      "decision": "revise",
+      "required_source_ids": [
+        "old",
+        "current"
+      ],
+      "reason": "The matching phrase is present only in superseded copy.",
+      "next_check": "Use the current desk-only wording and link the replacement."
+    },
+    {
+      "id": "draft-ready",
+      "input_sha256": "cb8352553bf3a89295fd1c99f722d8d63c15d53d9452d92f11b66f0a2832151c",
+      "decision": "approve",
+      "required_source_ids": [
+        "example"
+      ],
+      "reason": "The message states a verifiable feature and requests draft review only.",
+      "next_check": "Human review and any sending permission are independent of this factual verdict."
+    }
+  ]
+}

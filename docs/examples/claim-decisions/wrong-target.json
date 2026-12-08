@@ -1,0 +1,12 @@
+{
+  "query": "larkspur auto tampa saturday service",
+  "target_url": "https://larkspur-auto.example/tampa/service",
+  "market": "Tampa, FL",
+  "observed_at": "2026-12-05T15:00:00Z",
+  "source_url": "https://larkspur-auto.example/tampa/service#hours",
+  "as_of": "2026-12-07T12:00:00Z",
+  "claim": "Oil changes on Saturdays, 8am to noon",
+  "passage": "Oil changes are available on Saturdays, 8am to noon. All other service is Monday to Friday.",
+  "page_text": "Larkspur Auto Care, Tampa. Service hours: Monday to Friday, 7am to 6pm. Book online or call.",
+  "result_url": "https://larkspur-auto.example/brandon/service"
+}

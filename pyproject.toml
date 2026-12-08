@@ -1,0 +1,89 @@
+[project]
+name = "crossvet"
+version = "1.0.0"
+description = "One chat, any model: use Claude, ChatGPT, Gemini, Grok or a local model from Hermes, Cursor, Claude Code, Codex or a terminal. Pick the model yourself, or let Crossvet choose and show why."
+authors = [
+    { name = "Joseph Zulick" },
+]
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+keywords = ["llm", "multi-model", "mcp", "openai-compatible", "chat", "claude", "openai", "hermes", "cursor", "llm-routing", "model-router"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "httpx>=0.24.0",
+    "mcp>=1.24,<3",
+    "python-dotenv>=1.0.1",
+]
+
+[project.urls]
+Homepage = "https://github.com/j-zulick/crossvet-next"
+Source = "https://github.com/j-zulick/crossvet-next"
+Issues = "https://github.com/j-zulick/crossvet-next/issues"
+Changelog = "https://github.com/j-zulick/crossvet-next/blob/main/CHANGELOG.md"
+
+[project.scripts]
+crossvet = "crossvet.cli:main"
+
+[project.optional-dependencies]
+all = []  # kept so existing `crossvet[all]` installs keep working; 2.x has no optional parts
+dev = ["mypy>=1.11.1", "ruff>=0.6.1"]
+guard = ["pagevet @ git+https://github.com/j-zulick/pagevet@v1.0.4"]  # scans SerpVet's web text before it reaches a model
+
+[dependency-groups]
+dev = ["pytest"]
+
+[build-system]
+requires = ["setuptools>=73.0.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["crossvet"]
+license-files = ["LICENSE"]
+
+[tool.setuptools.package-dir]
+"crossvet" = "src/crossvet"
+
+[tool.setuptools.package-data]
+"*" = ["py.typed"]
+"crossvet" = ["blockrun_bridge.mjs"]
+
+[tool.ruff]
+lint.select = [
+    "E",    # pycodestyle
+    "F",    # pyflakes
+    "I",    # isort
+    "D",    # pydocstyle
+    "D401", # First line should be in imperative mood
+    "T201",
+    "UP",
+]
+lint.ignore = [
+    "UP006",
+    "UP007",
+    "UP035",
+    "D417",
+    "E501",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["D", "UP"]
+"src/crossvet/cli.py" = ["T201"]  # a CLI prints by design
+"src/crossvet/server.py" = ["T201"]  # prints the address it listens on
+"src/crossvet/mcp_server.py" = ["T201"]  # prints why it refuses to start
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
