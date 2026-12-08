@@ -2,7 +2,14 @@
 
 All notable changes to Crossvet. Versions follow [Semantic Versioning](https://semver.org/). Release notes for each version are in [docs/releases/](docs/releases/).
 
-## [1.0.0] - candidate, not released
+## [Unreleased]
+
+### Docs
+- The 1.0.0 entry carries its release date; it was released on 2026-12-08.
+- Rolling back from 1.0.0 now points to 3.11.1, which has the per-call cap fix. 3.11.0 does not.
+- `integrations/t3/README.md` shows the settings entry T3 Code 0.1.15 was verified with (`enabled` and a stdio `transport`). It also marks rolling back to 3.11.1 inside T3 as pending until a T3 run passes.
+
+## [1.0.0] - 2026-12-08
 
 A rebuilt line that follows 3.11.0 in time but sorts lower than it ([docs/SETUP.md#version-numbers](docs/SETUP.md#version-numbers)). Everything in 3.11.0 is here.
 

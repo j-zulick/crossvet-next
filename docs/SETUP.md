@@ -29,7 +29,7 @@ Expect 1.0.0, 10 passing demo checks, and a JSON input schema. Installing depend
 
 ## Version numbers
 
-Crossvet 1.0.0 is a rebuilt line. It was released after 3.11.0, but its number sorts lower, so anything that picks "the newest version" by number prefers 3.11.0. Install 1.0.0 by its tag (`@v1.0.0`, as above) and check `crossvet --version`. Crossvet is not on PyPI, so `pip install crossvet` does not find either version. The 3.x tags and releases stay available: `uv tool install --force "git+https://github.com/j-zulick/crossvet@v3.11.0"` returns to 3.11.0, and settings and history files work with both.
+Crossvet 1.0.0 is a rebuilt line. It was released after 3.11.0, but its number sorts lower, so anything that picks "the newest version" by number prefers 3.11.0. Install 1.0.0 by its tag (`@v1.0.0`, as above) and check `crossvet --version`. Crossvet is not on PyPI, so `pip install crossvet` does not find either version. The 3.x tags and releases stay available. To go back, use 3.11.1: `uv tool install --force "git+https://github.com/j-zulick/crossvet@v3.11.1"`. It is 3.11.0 plus the per-call cap fix that 1.0.0 also has; 3.11.0 lacks that fix. Settings and history files work with 1.0.0 and 3.11.x.
 
 ## Keys
 
