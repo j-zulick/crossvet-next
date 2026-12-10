@@ -7,9 +7,11 @@ Crossvet's own rules choose the models for `auto` (see `crossvet route`). With t
 You need Node 20.19 or later and a local copy of router-core at the pinned commit `c3be611388780775471fee19bb1352602d478ef8`. Crossvet checks the SHA-256 of `dist/index.js` (`6a25d3ef…afcaf`) before every use, and any other build counts as missing.
 
 ```bash
-git clone https://github.com/BlockRunAI/router-core.git ~/router-core
+git clone https://github.com/j-zulick/router-core.git ~/router-core
 git -C ~/router-core checkout c3be611388780775471fee19bb1352602d478ef8
 ```
+
+[j-zulick/router-core](https://github.com/j-zulick/router-core) is a fork of [BlockRunAI/router-core](https://github.com/BlockRunAI/router-core) (MIT) that contains the pinned commit. Cloning the upstream repository instead works the same way: the commit and the `dist/index.js` check are identical.
 
 ```toml
 [router]

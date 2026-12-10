@@ -1,6 +1,6 @@
 [project]
 name = "crossvet"
-version = "1.0.0"
+version = "1.0.1"
 description = "One chat, any model: use Claude, ChatGPT, Gemini, Grok or a local model from Hermes, Cursor, Claude Code, Codex or a terminal. Pick the model yourself, or let Crossvet choose and show why."
 authors = [
     { name = "Joseph Zulick" },
@@ -38,7 +38,7 @@ crossvet = "crossvet.cli:main"
 [project.optional-dependencies]
 all = []  # kept so existing `crossvet[all]` installs keep working; 2.x has no optional parts
 dev = ["mypy>=1.11.1", "ruff>=0.6.1"]
-guard = ["pagevet @ git+https://github.com/j-zulick/pagevet@v1.0.4"]  # scans SerpVet's web text before it reaches a model
+guard = ["pagevet @ git+https://github.com/j-zulick/pagevet@v1.0.5"]  # scans SerpVet's web text before it reaches a model
 
 [dependency-groups]
 dev = ["pytest"]

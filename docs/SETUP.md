@@ -5,16 +5,16 @@
 Crossvet installs from GitHub (there is no PyPI package). With [uv](https://docs.astral.sh/uv/):
 
 ```bash
-uv tool install "git+https://github.com/j-zulick/crossvet-next@v1.0.0"
+uv tool install "git+https://github.com/j-zulick/crossvet-next@v1.0.1"
 ```
 
-`pip install "git+https://github.com/j-zulick/crossvet-next@v1.0.0"` works in a virtual environment too. Python 3.11 to 3.13. Three dependencies: httpx, the MCP Python SDK (1.x or 2.x) and python-dotenv.
+`pip install "git+https://github.com/j-zulick/crossvet-next@v1.0.1"` works in a virtual environment too. Python 3.11 to 3.13. Three dependencies: httpx, the MCP Python SDK (1.x or 2.x) and python-dotenv.
 
-Check `crossvet --version` before running the demo or claim examples. This guide expects 1.0.0. If another version runs (an earlier install of 3.11.0, for example), use `type -a crossvet` to see which executable your shell finds first. Use the intended executable by absolute path or update your shell path.
+Check `crossvet --version` before running the demo or claim examples. This guide expects 1.0.1. If another version runs (an earlier install of 3.11.0, for example), use `type -a crossvet` to see which executable your shell finds first. Use the intended executable by absolute path or update your shell path.
 
 ### Install the release wheel
 
-Each [release](https://github.com/j-zulick/crossvet-next/releases) has the wheel and source archive attached, and the release page shows each file's SHA-256. Download `crossvet-1.0.0-py3-none-any.whl`, check it with `shasum -a 256` against that value, set `CROSSVET_WHEEL` to its absolute path, then run:
+Each [release](https://github.com/j-zulick/crossvet-next/releases) has the wheel and source archive attached, and the release page shows each file's SHA-256. Download `crossvet-1.0.1-py3-none-any.whl`, check it with `shasum -a 256` against that value, set `CROSSVET_WHEEL` to its absolute path, then run:
 
 ```bash
 review_env="$(mktemp -d)"
@@ -25,11 +25,24 @@ uv pip install --python "$review_env/venv/bin/python" "$CROSSVET_WHEEL"
 "$review_env/venv/bin/crossvet" claim --schema
 ```
 
-Expect 1.0.0, 10 passing demo checks, and a JSON input schema. Installing dependencies can require network access. The demo and claim schema need no keys or network. Run a [sample claim packet](CLAIM-DECISIONS.md#try-it) with the same executable.
+Expect 1.0.1, 10 passing demo checks, and a JSON input schema. Installing dependencies can require network access. The demo and claim schema need no keys or network. Run a [sample claim packet](CLAIM-DECISIONS.md#try-it) with the same executable.
 
 ## Version numbers
 
-Crossvet 1.0.0 is a rebuilt line. It was released after 3.11.0, but its number sorts lower, so anything that picks "the newest version" by number prefers 3.11.0. Install 1.0.0 by its tag (`@v1.0.0`, as above) and check `crossvet --version`. Crossvet is not on PyPI, so `pip install crossvet` does not find either version. The 3.x tags and releases stay available: `uv tool install --force "git+https://github.com/j-zulick/crossvet@v3.11.0"` returns to 3.11.0, and settings and history files work with both.
+Crossvet 1.0.x is a rebuilt line. 1.0.0 was released after 3.11.0, but its number sorts lower, so anything that picks "the newest version" by number prefers 3.11.0. Install by tag (`@v1.0.1`, as above) and check `crossvet --version`. Crossvet is not on PyPI, so `pip install crossvet` does not find any of these versions. The 3.x line was built in an earlier repository, `j-zulick/crossvet`; this repository starts at 1.0.0 and has everything 3.11.0 had.
+
+## Roll back
+
+To go back to the previous release, 1.0.0, which anyone can install from this repository:
+
+```bash
+uv tool install --force "git+https://github.com/j-zulick/crossvet-next@v1.0.0"
+crossvet --version
+```
+
+Expect 1.0.0. Settings and history files are the same for 1.0.0 and 1.0.1, so nothing else changes. 1.0.0 lacks one fix: a waited `crossvet handoff` exits 0 even when the handoff failed. The [1.0.0 release](https://github.com/j-zulick/crossvet-next/releases/tag/v1.0.0) also has its wheel, for the [release-wheel steps](#install-the-release-wheel) above. To return, install `@v1.0.1` the same way.
+
+**Second fallback: 3.11.1.** `uv tool install --force "git+https://github.com/j-zulick/crossvet@v3.11.1"` installs the last 3.x release from the earlier public repository, `j-zulick/crossvet`. 3.11.1 is 3.11.0 plus the per-call cap fix that 1.0.x also has; 3.11.0 lacks that fix. Settings and history files work with 1.0.x and 3.11.x.
 
 ## Keys
 

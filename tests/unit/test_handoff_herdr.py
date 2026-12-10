@@ -142,3 +142,44 @@ def test_the_handoff_settings_are_checked(herdr, tmp_path, monkeypatch, capsys):
     assert cli.main(["handoff", "claude-code", "from the command", "--cwd", str(tmp_path)]) == 0
     assert "reviewed: from the command" in capsys.readouterr().out and calls(herdr)[0][0] == "run"
     assert cli.main(["handoff", "stop", "1"]) == 0 and "done" in capsys.readouterr().out
+
+
+def test_a_failed_handoff_from_the_command_line_exits_1(tmp_path, monkeypatch, capsys):
+    """A waited handoff whose agent fails must not report success to the shell (H7b)."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "claude").write_text(f"#!{sys.executable}\nimport sys\nprint('could not finish')\nsys.exit(3)\n")
+    (bin_dir / "claude").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:/usr/bin:/bin")
+    monkeypatch.setenv("CROSSVET_DB", str(tmp_path / "chat.db"))
+    settings = tmp_path / "crossvet.toml"
+    settings.write_text('[handoff]\nrunner = "builtin"\n')
+    monkeypatch.setenv("CROSSVET_CONFIG", str(settings))
+    assert cli.main(["handoff", "claude-code", "a task that fails", "--cwd", str(tmp_path)]) == 1
+    out = capsys.readouterr().out
+    assert "failed (exit 3)" in out and "could not finish" in out
+    (bin_dir / "claude").write_text(f"#!{sys.executable}\nprint('fine')\n")
+    assert cli.main(["handoff", "claude-code", "a task that works", "--cwd", str(tmp_path)]) == 0
+
+
+@pytest.mark.parametrize(("ending", "code"), [
+    ("done", 0), ("failed", 1), ("timed out", 1), ("stopped", 1), ("lost", 1), (None, 1),
+])
+def test_every_way_a_waited_handoff_can_end_sets_the_exit_code(ending, code, tmp_path, monkeypatch, capsys):
+    """Only a clean finish exits 0; failed, timed out, stopped, lost or still running at the wait's end exit 1 (H7b)."""
+    monkeypatch.setenv("CROSSVET_DB", str(tmp_path / "chat.db"))
+    settings = tmp_path / "crossvet.toml"
+    settings.write_text('[handoff]\nrunner = "builtin"\n')
+    monkeypatch.setenv("CROSSVET_CONFIG", str(settings))
+
+    def ends(lab, agent, task, cwd, **_):
+        handoff_id = lab.add_handoff(agent, task, cwd)
+        if ending is not None:  # None leaves it running, as when the wait runs out before Herdr reports
+            lab.finish_handoff(handoff_id, ending, f"ended {ending}", 1.0)
+        return handoff_id
+
+    monkeypatch.setattr(handoff, "submit", ends)
+    assert cli.main(["handoff", "claude-code", "a task", "--cwd", str(tmp_path)]) == code
+    capsys.readouterr()
+    assert cli.main(["handoff", "status", "1"]) == 0  # looking at a handoff is not a failure
+    assert cli.main(["handoff", "result", "1"]) == 0

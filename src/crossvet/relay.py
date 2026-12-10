@@ -263,6 +263,13 @@ def _events(client: httpx.Client, url: str, headers: dict[str, str], request: di
                     continue
 
 
+def _clock_first_piece(reply: Reply, delta: dict[str, Any], started: float) -> None:
+    """Record the seconds to the first delta that carries text or a tool call (a role-only delta does not count)."""
+    d = delta.get("delta") or {}
+    if reply.first_piece_seconds is None and (d.get("content") or d.get("tool_calls")):
+        reply.first_piece_seconds = round(time.monotonic() - started, 2)
+
+
 def send_stream(model: str, body: dict[str, Any], state: State | None = None,
                 transport: httpx.BaseTransport | None = None) -> Iterator[dict[str, Any] | Reply]:
     """Stream the reply as chat-completions deltas (``{"delta": ..., "finish_reason": ...}``), then one ``Reply``.
@@ -288,11 +295,13 @@ def send_stream(model: str, body: dict[str, Any], state: State | None = None,
                     reply.dropped = [*dropped, "kept reasoning (expired)"]
                 for delta in _from_responses(_chain([first] if first else [], events), reply):
                     started_output = True
+                    _clock_first_piece(reply, delta, started)
                     yield delta
             else:
                 request = {**request, "stream": True, "stream_options": {"include_usage": True}}
                 for delta in _from_chat(_events(client, url, headers, request), reply):
                     started_output = True
+                    _clock_first_piece(reply, delta, started)
                     yield delta
     except ProviderError:
         if not started_output:

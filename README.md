@@ -1,6 +1,6 @@
 # Crossvet
 
-**One chat, any model.** Talk to Claude, ChatGPT, Gemini, Grok or a model on your own machine in one conversation, from the chat you already use: a terminal, Hermes, Cursor, Claude Code or Codex. Switch models mid-conversation without losing the thread. Every answer names its model and shows the cost when pricing is available. Unpriced answers show `price unknown`. Spend caps stop a call before it is made.
+**Is a second model worth it? Crossvet shows what each answer cost and stops a call that would go over your cap.** Talk to Claude, ChatGPT, Gemini, Grok or a model on your own machine in one conversation, from the chat you already use: a terminal, Hermes, Cursor, Claude Code or Codex. Switch models mid-conversation without losing the thread. Every answer names its model and its cost, or `price unknown` when there is no price.
 
 [![CI](https://github.com/j-zulick/crossvet-next/actions/workflows/ci.yml/badge.svg)](https://github.com/j-zulick/crossvet-next/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/j-zulick/crossvet-next/actions/workflows/codeql.yml/badge.svg)](https://github.com/j-zulick/crossvet-next/actions/workflows/codeql.yml)
@@ -35,13 +35,13 @@ Shortened: the typed lines sit next to the answers and the `/cost` table is summ
 ## Quick start
 
 ```bash
-uv tool install "git+https://github.com/j-zulick/crossvet-next@v1.0.0"
-crossvet --version
-crossvet demo
-crossvet claim --schema
+uv tool install "git+https://github.com/j-zulick/crossvet-next@v1.0.1"
+crossvet --version      # crossvet 1.0.1
+crossvet demo           # offline, no keys: 10 passing checks
+crossvet claim --schema # the claim input schema
 ```
 
-Expect Crossvet 1.0.0, 10 passing demo checks, and the claim input schema. If another version (such as 3.11.0) runs, see [Setup](docs/SETUP.md#install); 1.0.0 is a rebuilt line that came after 3.11.0 but has a lower number ([why](docs/SETUP.md#version-numbers)). Try a saved evidence packet with the [claim examples](docs/CLAIM-DECISIONS.md#try-it). To install the release wheel in its own environment instead, follow [Install the release wheel](docs/SETUP.md#install-the-release-wheel).
+Seeing 3.11.0 instead? See [Setup](docs/SETUP.md#install); 1.0.x is a rebuilt line that came after 3.11.0 but has a lower number ([why](docs/SETUP.md#version-numbers)). Try a saved evidence packet with the [claim examples](docs/CLAIM-DECISIONS.md#try-it), or follow the [worked example](docs/CLAIM-DECISIONS.md#worked-example-does-the-saved-passage-support-the-edit): a saved passage holds a broad claim and supports a narrower one. To install the release wheel in its own environment instead, follow [Install the release wheel](docs/SETUP.md#install-the-release-wheel). To go back to 1.0.0, see [Roll back](docs/SETUP.md#roll-back).
 
 ### Configure live providers
 
@@ -105,7 +105,7 @@ With [SerpVet](https://github.com/j-zulick/serpvet) set up (`SERPVET_URL`, `SERP
 - `crossvet serve`, started as its own process, answered `/health` and an HTTP request;
 - a per-call cap and a rejected key stopped calls before they were made; the MCP server listed its 16 tools and answered.
 
-The checks for routing, review and scoring in the same run are listed in the [guide](docs/ROUTING-AND-EVALUATION.md#tested-with-real-api-calls). Not tested live yet: the Hermes, Cursor, Claude Code and Codex apps themselves (and the plugin and skills inside them), scoring over weeks of real traffic, a launchd agent loaded on macOS, the container image, a Herdr handoff with a real Claude Code session, xAI and local models. Google answered through `crossvet ask`, OpenRouter answered one call, and Hermes chatted through `crossvet serve` ([transcript](docs/live-runs/2026-12-03-hermes.md)). A Codex handoff ran in a Herdr terminal and returned the right answer ([run](docs/live-runs/2026-12-04-herdr-handoff.md)).
+The checks for routing, review and scoring in the same run are listed in the [guide](docs/ROUTING-AND-EVALUATION.md#tested-with-real-api-calls). Not tested live yet: the Hermes, Cursor, Claude Code and Codex apps themselves (and the plugin and skills inside them), scoring over weeks of real traffic, a launchd agent loaded on macOS, the container image, xAI and local models. Google answered through `crossvet ask`, OpenRouter answered one call, and Hermes chatted through `crossvet serve` ([transcript](docs/live-runs/2026-12-03-hermes.md)). A Codex handoff and a Claude Code handoff each ran in a Herdr terminal and returned the right answer ([Codex run](docs/live-runs/2026-12-04-herdr-handoff.md), [Claude Code run](docs/live-runs/2026-12-09-herdr-claude-code-handoff.md)).
 
 ## Project layout
 
