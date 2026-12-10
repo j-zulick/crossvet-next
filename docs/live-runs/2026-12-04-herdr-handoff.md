@@ -8,7 +8,8 @@ The question this run answers: can you hand a read-only task to Codex through Cr
 | Machine | macOS 27.0.1, arm64; Herdr core `hc` 0.1.23, Herdr app 0.1.20 |
 | Crossvet | 3.10.0 (7917f9b), installed with `uv tool`, in a scratch checkout of the tag; settings `[handoff] runner = "herdr"` |
 | Agent | Codex CLI 0.172.0, signed in with ChatGPT; model `gpt-6.2-sol`, sandbox `read-only`, approval `on-request` |
-| Cost | Crossvet recorded $0 (no API call goes through Crossvet in a handoff; `crossvet doctor`: $0.0000 today). Codex reported 17,498 tokens, billed to the ChatGPT sign-in, not to an API key |
+| Cost | Crossvet recorded $0 (no API call goes through Crossvet in a handoff; `crossvet doctor`: $0.0000 today). Codex reported 17,498 tokens, billed to the ChatGPT sign-in, not to an API key. No `crossvet cost` reading was taken before the run, so there is no before-value to compare; the after-run reading was $0.0000 today |
+| Output | SHA-256 of everything `crossvet handoff` printed: `28b8e37698acd54c307471f6761744c5dc465ebf80aed9dee5b0f3d4128bd9b6` |
 
 ## 1. The Herdr checks that call no model
 
@@ -25,6 +26,8 @@ $ crossvet handoff codex "List every relative link in README.md that points to a
 handoff #1 to codex in <scratch checkout>: done, 15 s
 Herdr terminal t2
 ```
+
+Only the final status (`done`) was recorded: nobody asked for the status while the handoff ran, so the statuses in between are not known.
 
 Codex ran `codex exec --sandbox read-only` in its own Herdr terminal, named `crossvet-1` with the label `crossvet-handoff=1`. Herdr's record of it (`hc get --json t2`, trimmed):
 

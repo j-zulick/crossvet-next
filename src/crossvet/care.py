@@ -16,6 +16,7 @@ import hashlib
 import html
 import json
 import sqlite3
+import statistics
 import time
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -51,11 +52,25 @@ def export(cv: Crossvet, out: Path | None = None, since: float = 0.0) -> str:
     return text
 
 
+def speed(t: dict[str, list[Any]]) -> dict[str, float | None]:
+    """Return one model's median seconds, seconds to the first piece, output characters per second and cost per 1k characters.
+
+    A number with nothing to compute it from is None (shown blank), never 0.
+    """
+    total_seconds, total_chars = sum(t["seconds"]), sum(t["chars"])
+    priced_chars = sum(c for _, c in t["priced"])
+    return {"median_seconds": statistics.median(t["seconds"]) if t["seconds"] else None,
+            "median_first_piece": statistics.median(t["first"]) if t["first"] else None,
+            "chars_per_second": total_chars / total_seconds if total_seconds else None,
+            "usd_per_1k_chars": 1000 * sum(u for u, _ in t["priced"]) / priced_chars if priced_chars else None}
+
+
 def summary(cv: Crossvet, days: float = 7) -> dict[str, Any]:
     """Return the numbers the report and the dashboard show."""
     since = time.time() - days * 86400 if days else 0.0
     data = rows(cv, since)
     per_model: dict[str, dict[str, float]] = defaultdict(lambda: {"answers": 0, "usd": 0.0, "good": 0, "bad": 0})
+    timing: dict[str, dict[str, list[Any]]] = defaultdict(lambda: {"seconds": [], "first": [], "chars": [], "priced": []})
     for r in data:
         cell = per_model[r["model"]]
         cell["answers"] += 1
@@ -64,6 +79,16 @@ def summary(cv: Crossvet, days: float = 7) -> dict[str, Any]:
             cell["good"] += 1
         elif r["rating"] == -1:
             cell["bad"] += 1
+        t, seconds, chars = timing[r["model"]], float(r["meta"].get("seconds") or 0), len(r["answer"] or "")
+        if seconds > 0:  # rows without a stored time are left out, not counted as 0 s
+            t["seconds"].append(seconds)
+            t["chars"].append(chars)
+        if r["meta"].get("first_piece_seconds") is not None:
+            t["first"].append(float(r["meta"]["first_piece_seconds"]))
+        if r["cost"] is not None and chars:
+            t["priced"].append((float(r["cost"]), chars))
+    for model, t in timing.items():
+        per_model[model].update(speed(t))
     chosen = [r for r in data if r["decision"]]
     escalated = [r for r in chosen if len(r["decision"]["steps"]) > 1]
     return {"days": days, "answers": len(data), "usd": round(sum(r["cost"] or 0 for r in data), 6),
@@ -121,6 +146,10 @@ def weekly_text(cv: Crossvet, now: float | None = None) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _num(value: float | None, fmt: str, prefix: str = "") -> str:
+    return "" if value is None else f"{prefix}{value:{fmt}}"
+
+
 def report(cv: Crossvet, days: float = 7) -> str:
     """Return the report in Markdown, every number computed from the local files."""
     s = summary(cv, days)
@@ -128,8 +157,14 @@ def report(cv: Crossvet, days: float = 7) -> str:
     lines = [f"# Crossvet report: {span}", "", f"Generated {time.strftime('%Y-%m-%d %H:%M')} from the local log.", "",
              f"- Answers: {s['answers']} (Crossvet chose the model for {s['chosen']}; {s['escalated']} needed a second model)",
              f"- Spend: ${s['usd']:.4f}", f"- Rated: {s['rated']}", "", "## Per model", "",
-             "| Model | Answers | Spend | Rated good | Rated bad |", "|---|---:|---:|---:|---:|"]
-    lines += [f"| `{m}` | {int(c['answers'])} | ${c['usd']:.4f} | {int(c['good'])} | {int(c['bad'])} |" for m, c in s["per_model"].items()]
+             "| Model | Answers | Spend | Rated good | Rated bad | Median s | First piece s | Output chars/s | $ per 1k chars |",
+             "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    lines += [f"| `{m}` | {int(c['answers'])} | ${c['usd']:.4f} | {int(c['good'])} | {int(c['bad'])} | "
+              f"{_num(c.get('median_seconds'), '.2f')} | {_num(c.get('median_first_piece'), '.2f')} | "
+              f"{_num(c.get('chars_per_second'), '.0f')} | {_num(c.get('usd_per_1k_chars'), '.4f', '$')} |"
+              for m, c in s["per_model"].items()]
+    lines += ["", "Times come from each answer's stored seconds. First piece is the time to the first streamed text; "
+              "an answer that arrived in one piece has none and is left out. A blank cell has nothing to compute it from."]
     for title, key in (("Apps", "apps"), ("Kinds of task (auto only)", "kinds"), ("Slots (auto only)", "slots")):
         lines += ["", f"## {title}", ""] + ([f"- {k}: {v}" for k, v in s[key].items()] or ["- none"])
     return "\n".join(lines) + "\n"

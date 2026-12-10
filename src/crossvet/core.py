@@ -450,6 +450,8 @@ class Crossvet:
                                                            for c in reply.tool_calls) + ")" if reply.tool_calls else "")
         meta = {"input_tokens": reply.input_tokens, "output_tokens": reply.output_tokens, "seconds": reply.seconds,
                 "served_by": reply.served_by, "stop": reply.stop}
+        if reply.first_piece_seconds is not None:
+            meta["first_piece_seconds"] = reply.first_piece_seconds
         if reply.dropped:
             meta["dropped"] = reply.dropped
         if grounding is not None:

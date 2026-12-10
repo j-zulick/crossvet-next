@@ -22,10 +22,39 @@ crossvet claim --schema
 Run these from a clone. With an installed `crossvet` and no clone, read a packet from stdin:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/j-zulick/crossvet-next/v1.0.0/docs/examples/claim-decisions/supported-edit.json | crossvet claim - --json
+curl -fsSL https://raw.githubusercontent.com/j-zulick/crossvet-next/v1.0.1/docs/examples/claim-decisions/supported-edit.json | crossvet claim - --json
 ```
 
 The seven packets in `docs/examples/claim-decisions/` describe a fictional shop. They hold inputs only. The expected decisions are in `tests/unit/test_claims.py`.
+
+## Worked example: does the saved passage support the edit?
+
+The inputs are two of the saved example packets above: a fictional shop, a saved passage and a saved page, not a live site.
+
+You edit the service page for Larkspur Auto Care in Tampa. People search for Saturday service. A saved passage from the shop's hours says: "Oil changes are available on Saturdays, 8am to noon. All other service is Monday to Friday." The page lists weekday hours only. You want to know whether the passage supports adding Saturday hours, and how much of a claim it supports.
+
+1. **The broad claim is held.** "Open Saturdays for all service" ([broad-saturday-claim.json](examples/claim-decisions/broad-saturday-claim.json)) gets `review_claim` / `claim_broader_than_passage`. No sentence of the passage has every word of the claim, and the sentence about all other service says Monday to Friday. Do not publish it.
+2. **The narrower claim is supported.** "Oil changes on Saturdays, 8am to noon" ([supported-edit.json](examples/claim-decisions/supported-edit.json)) gets `propose_update` / `supported`. One sentence of the passage has every word of the claim, and the page does not say it yet. An editor can add that line.
+
+Neither decision edits the page. The check reads words; it does not read meaning (see [Limits](#limits)).
+
+With the CLI, from a clone:
+
+```bash
+crossvet claim docs/examples/claim-decisions/broad-saturday-claim.json --json
+crossvet claim docs/examples/claim-decisions/supported-edit.json --json
+```
+
+Shortened output (the `evidence` object is left out):
+
+```
+{"decision": "review_claim", "reason": "claim_broader_than_passage", "detail": "No sentence of the passage supports the whole claim; missing from the closest sentence: open, saturday."}
+{"decision": "propose_update", "reason": "supported", "detail": "The passage from larkspur-auto.example/tampa/service supports the claim, and the page does not say it yet."}
+```
+
+In T3 Code, add the [settings entry](../integrations/t3/README.md), open a new thread and ask it to call `crossvet` `decide_claim` with the contents of each file. The MCP tool returns the same JSON as `--json`. On 2026-12-08 both T3 results matched the CLI on 1.0.0. Neither path needs a key or calls a model, so it costs nothing.
+
+The cost side is separate: `crossvet demo` replays a recorded two-vendor chat with its prices and spend cap, offline ([the recorded run](live-runs/2026-11-26-v3.5.0.md)).
 
 ## Your own packet
 

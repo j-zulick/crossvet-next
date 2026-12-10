@@ -238,7 +238,7 @@ wheels = [
 
 [[package]]
 name = "crossvet"
-version = "1.0.0"
+version = "1.0.1"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },
@@ -265,7 +265,7 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.24.0" },
     { name = "mcp", specifier = ">=1.24,<3" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.11.1" },
-    { name = "pagevet", marker = "extra == 'guard'", git = "https://github.com/j-zulick/pagevet?rev=v1.0.4" },
+    { name = "pagevet", marker = "extra == 'guard'", git = "https://github.com/j-zulick/pagevet?rev=v1.0.5" },
     { name = "python-dotenv", specifier = ">=1.0.1" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.6.1" },
 ]
@@ -722,8 +722,8 @@ wheels = [
 
 [[package]]
 name = "pagevet"
-version = "1.0.4"
-source = { git = "https://github.com/j-zulick/pagevet?rev=v1.0.4#ea7a72f61cfbded7ec81a37b1fa010f6806db31a" }
+version = "1.0.5"
+source = { git = "https://github.com/j-zulick/pagevet?rev=v1.0.5#df6220b6cc7cc08b5bde87f26febf7e8c86aa456" }
 dependencies = [
     { name = "defusedxml" },
     { name = "httpx" },

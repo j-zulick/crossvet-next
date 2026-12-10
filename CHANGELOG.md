@@ -1,8 +1,35 @@
 # Changelog
 
-All notable changes to Crossvet. Versions follow [Semantic Versioning](https://semver.org/). Release notes for each version are in [docs/releases/](docs/releases/).
+All notable changes to Crossvet. Versions follow [Semantic Versioning](https://semver.org/). Release notes for 1.0.0 and later are in [docs/releases/](docs/releases/); the 3.x history is kept below.
 
-## [1.0.0] - candidate, not released
+## [1.0.1] - 2026-12-10
+
+### Added
+- `crossvet report` shows four numbers per model, computed from each answer's stored time: median seconds, median seconds to the first streamed piece, output characters per second, and cost per 1,000 output characters. A number with nothing to compute it from is left blank, never shown as 0.
+- Each answer's log entry records the seconds to the first streamed piece (`first_piece_seconds`), for direct and relayed requests. An answer that arrived in one piece has none, and the median leaves it out.
+
+### Fixed
+- `crossvet handoff <agent> <task>` now exits 1 when the handoff it waited for did not finish cleanly (failed, timed out, stopped or lost, or a Herdr handoff still running when the wait ends). It used to exit 0 whatever happened, so a script could not tell a failed handoff from a good one. `handoff status`, `result` and `stop` still exit 0.
+
+### Changed
+- Requests through OpenRouter name this repository (`j-zulick/crossvet-next`) in the `HTTP-Referer` header instead of the earlier one.
+- The optional `crossvet[guard]` extra installs PageVet 1.0.5 (was 1.0.4); the guard tests pass against it.
+- The Claude Code plugin's `plugin.json` carries the package version, 1.0.1 (it still said 3.10.1). A test keeps the two the same.
+
+### Docs
+- The 1.0.0 entry carries its release date; it was released on 2026-12-08.
+- Rolling back goes to the previous release of this repository, 1.0.0 (`@v1.0.0`), which anyone can install. 3.11.1, from the earlier public 3.x repository `j-zulick/crossvet`, is kept as a second fallback. It has the per-call cap fix; 3.11.0 does not.
+- `integrations/t3/README.md` shows the settings entry T3 Code 0.1.15 was verified with (`enabled` and a stdio `transport`), records the T3 run that rolled back to 3.11.1 and then restored 1.0.0, and credits T3 Code and the fork.
+- docs/CLAIM-DECISIONS.md has a worked example: a saved passage holds a broad claim and supports a narrower one, reproduced with the CLI or in T3.
+- NOTICES.md credits T3 Code (used through the official app over MCP; no T3 Code code is included) and BlockRun's router-core (pinned, opt-in), and says this repository does not carry the Open Deep Research history.
+- docs/BLOCKRUN.md clones router-core from the fork `j-zulick/router-core` at the same pinned commit (upstream works the same); the T3 guide and NOTICES.md link the `j-zulick/t3code` fork and its `crossvet-mcp-example` test branch.
+- docs/HERDR.md and a new live-run page record a Claude Code handoff in a Herdr terminal (2026-12-09); the 2026-12-04 Codex page records the output SHA-256.
+- docs/benchmarks/README.md lists the six published benchmark runs with their code, headline result, cost and change from the run before.
+- The 1.0.0 release notes in `docs/releases/` no longer link to the earlier repository's pages; its 3.11.1 install is labeled a second fallback from the earlier public repository.
+- The install commands target v1.0.1.
+- The 3.x release notes are no longer in `docs/releases/`; this changelog keeps the 3.x history. The 3.6.2 live-run page describes its install as history instead of giving a command.
+
+## [1.0.0] - 2026-12-08
 
 A rebuilt line that follows 3.11.0 in time but sorts lower than it ([docs/SETUP.md#version-numbers](docs/SETUP.md#version-numbers)). Everything in 3.11.0 is here.
 

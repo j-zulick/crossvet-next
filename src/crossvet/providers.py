@@ -81,6 +81,7 @@ class Reply:
     cost: float | None = None      # USD as reported by the provider (OpenRouter); None when it reports none
     truncated: bool = False        # stopped at the output limit
     seconds: float = 0.0
+    first_piece_seconds: float | None = None  # seconds to the first streamed piece; None when the answer came in one piece
     stop: str = ""
     served_by: str = ""            # the model id the provider says answered
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
@@ -149,7 +150,7 @@ def _endpoint(provider: str) -> tuple[str, dict[str, str]]:
     headers = {"Authorization": f"Bearer {key}"} if key else {}
     if provider == "openrouter":  # the app name OpenRouter shows in its activity log
         headers["X-Title"] = "Crossvet"
-        headers["HTTP-Referer"] = "https://github.com/j-zulick/crossvet"
+        headers["HTTP-Referer"] = "https://github.com/j-zulick/crossvet-next"
     return f"{base.rstrip('/')}/chat/completions", headers
 
 
@@ -222,6 +223,8 @@ def stream(model: str, messages: list[dict[str, Any]], max_tokens: int = 4000,
                     continue
                 piece = parse(event, reply)
                 if piece:
+                    if not pieces:
+                        reply.first_piece_seconds = round(time.monotonic() - started, 2)
                     pieces.append(piece)
                     yield piece
     except ProviderError:

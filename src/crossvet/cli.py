@@ -739,7 +739,9 @@ def cmd_handoff(args: argparse.Namespace) -> int:
     handoff_id = handoff.submit(cv.lab, args.agent, task, args.cwd, timeout=cv.config.handoff_timeout, wait=True,
                                 runner=cv.config.handoff_runner)
     print(handoff.describe(cv.lab, handoff_id, with_result=True))
-    return 0
+    row = cv.lab.handoff(handoff_id)
+    # A waited handoff that did not finish cleanly (failed, timed out, stopped, lost) exits 1, so scripts see it.
+    return 0 if row is not None and row["status"] == "done" else 1
 
 
 def cmd_report(args: argparse.Namespace) -> int:
