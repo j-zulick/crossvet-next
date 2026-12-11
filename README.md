@@ -96,6 +96,17 @@ The guide, with real runs and benchmark results: [Routing and evaluation](docs/R
 
 With [SerpVet](https://github.com/j-zulick/serpvet) set up (`SERPVET_URL`, `SERPVET_TOKEN`), `/web QUESTION` and `/read URL` in `crossvet chat`, `crossvet ask --web` and the model suffix `:web` (`auto:web`, `sonnet:web`) put numbered web sources in the prompt as quoted, untrusted text and list them under the answer; agents get `web_search`, `read_page`, `research` and `verify_quote` over MCP. Off by default; nothing else changes. [docs/SERPVET.md](docs/SERPVET.md)
 
+## Built with two forks: T3 Code and BlockRun's router-core
+
+Crossvet works with two open-source projects, each kept as a fork on this account:
+
+| Fork | What Crossvet does with it |
+|---|---|
+| [j-zulick/t3code](https://github.com/j-zulick/t3code) (unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code)) | The T3 Code desktop app starts `crossvet mcp` as an MCP server from its settings ([integrations/t3](integrations/t3/README.md)). The fork's [`crossvet-mcp-example`](https://github.com/j-zulick/t3code/tree/crossvet-mcp-example) branch adds a test showing that T3 passes an MCP server's arguments through, plus a docs example. Crossvet contains no T3 Code code. |
+| [j-zulick/router-core](https://github.com/j-zulick/router-core) (fork of [BlockRun's router-core](https://github.com/BlockRunAI/router-core)) | The opt-in ranker (`[router] ranker = "blockrun"`): router-core, pinned at `c3be611`, may reorder only the models Crossvet's own rules chose, and Crossvet checks the build's hash before each use. Off by default; no network, key or cost. [docs/BLOCKRUN.md](docs/BLOCKRUN.md) |
+
+Credits and licenses: [NOTICES.md](NOTICES.md).
+
 ## Tested with real API calls
 
 `tests/live/` calls the real APIs (`CROSSVET_LIVE=1 uv run pytest tests/live`). The [run of 2026-12-03](docs/live-runs/2026-12-03-v3.9.0.md) on 3.9.0 passed all 36 checks with OpenAI, Anthropic, Google and Langfuse keys and a SerpVet token, for **$0.075**: the 3.7.0 checks, Gemini 3.7 Flash, and four checks against a real SerpVet (status, an open-engine search, reading a page, a research job with a quote check). The first [grounded benchmark](docs/benchmarks/2026-12-03-web/README.md) is in the same run. For the one-chat path:
