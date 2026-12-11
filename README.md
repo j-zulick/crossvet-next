@@ -67,6 +67,7 @@ If a step fails, `crossvet doctor` says what is missing (a key, a model no key c
 | **Claude Code** | `claude mcp add --scope user crossvet -- crossvet mcp` | Ask it to use `ask_model` with the model you want |
 | **Codex** | `codex mcp add crossvet -- crossvet mcp` | The same |
 | **Cursor** | `crossvet start --no-serve` prints the `~/.cursor/mcp.json` entry | The same |
+| **T3 Code** | A `crossvet` entry under `mcpServers` in `~/.t3/userdata/settings.json` that runs `crossvet mcp` ([guide](integrations/t3/README.md), verified on T3 Code 0.1.15) | The same |
 
 A model is named `provider:model` (`anthropic:claude-opus-5-5`, `openai:gpt-6.1-sol`, `google:...`, `xai:...`, `openrouter:vendor/model`, `ollama:...`) or by a short name you set. A request that names no model goes to your `default_model`. In any of these chats, typed as a whole message: `/model NAME`, `/models`, `/cost`.
 
