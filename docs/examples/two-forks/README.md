@@ -53,7 +53,7 @@ Crossvet 1.0.1 at `a83832f` (main), router-core `c3be611` (`dist/index.js` SHA-2
 17 of 17 checks passed
 ```
 
-Shortened: the PASS lines and the full text of the two refusal messages are left out. Each MCP answer matched the CLI.
+Shortened: the PASS lines, the line naming the router-core build, and the full text of the two refusal messages are left out. Each MCP answer matched the CLI.
 
 Two more checks on the same day:
 

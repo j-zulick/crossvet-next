@@ -55,7 +55,7 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def router_core(given: str, work: Path) -> Path:
+def router_core(given: str, work: Path) -> Path | None:
     """Return dist/index.js of router-core at the pinned commit: the given checkout, or a fresh clone."""
     if given:
         repo = Path(given).expanduser()
@@ -64,9 +64,16 @@ def router_core(given: str, work: Path) -> Path:
         subprocess.run(
             ["git", "clone", "--quiet", ROUTER_CORE_URL, str(repo)], check=True
         )
-    subprocess.run(
-        ["git", "-C", str(repo), "checkout", "--quiet", PINNED_COMMIT], check=True
+    switched = subprocess.run(
+        ["git", "-C", str(repo), "checkout", "--quiet", PINNED_COMMIT],
+        capture_output=True,
+        text=True,
     )
+    if switched.returncode != 0:
+        print(
+            f"{repo} could not switch to router-core {PINNED_COMMIT[:7]}: {switched.stderr.strip()}"
+        )
+        return None
     return repo / "dist" / "index.js"
 
 
@@ -140,13 +147,11 @@ def ranker_demo(crossvet: str, env: dict[str, str], work: Path, dist: Path) -> N
         print(
             f"    with router-core:   {' > '.join(theirs)}{'   (reordered)' if own != theirs else '   (same order)'}"
         )
-        check(
-            "router-core ran and was named in the reason",
-            "the ordering source chose" in ranked,
-        )
+        ran = "the ordering source chose" in ranked
+        check("router-core ran and was named in the reason", ran)
         check(
             "only reordered: same models as Crossvet's ladder",
-            bool(own) and sorted(own) == sorted(theirs),
+            ran and bool(own) and sorted(own) == sorted(theirs),
         )
     changed = route(crossvet, env, files["tampered"], REQUESTS[1])
     print(f"\n  A changed router-core build: {changed}")
@@ -223,8 +228,17 @@ def main() -> int:
             "crossvet is not on PATH: run this with `uv run` from the repository, or pass --crossvet"
         )
         return 1
-    if not shutil.which("node"):
-        print("Node is not installed: router-core needs Node 20.19 or later")
+    node = shutil.which("node")
+    version = (
+        subprocess.run([node, "--version"], capture_output=True, text=True).stdout
+        if node
+        else ""
+    )
+    found = tuple(int(n) for n in re.findall(r"\d+", version)[:2])
+    if len(found) < 2 or found < (20, 19):
+        print(
+            f"router-core needs Node 20.19 or later; found {version.strip() or 'no node'}"
+        )
         return 1
     with tempfile.TemporaryDirectory(prefix="crossvet-forks-") as tmp:
         work = Path(tmp)
@@ -240,7 +254,10 @@ def main() -> int:
         print(
             f"Crossvet: {subprocess.run([crossvet, '--version'], capture_output=True, text=True).stdout.strip()}"
         )
-        ranker_demo(crossvet, env, work, router_core(args.router_core, work))
+        dist = router_core(args.router_core, work)
+        if dist is None:
+            return 1
+        ranker_demo(crossvet, env, work, dist)
         asyncio.run(
             mcp_replay(
                 crossvet, {k: v for k, v in env.items() if not k.endswith("_API_KEY")}
