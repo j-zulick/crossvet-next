@@ -8,7 +8,7 @@ Crossvet installs from GitHub (there is no PyPI package). With [uv](https://docs
 uv tool install "git+https://github.com/j-zulick/crossvet-next@v1.0.1"
 ```
 
-`pip install "git+https://github.com/j-zulick/crossvet-next@v1.0.1"` works in a virtual environment too. Python 3.11 to 3.13. Three dependencies: httpx, the MCP Python SDK (1.x or 2.x) and python-dotenv.
+`pip install "git+https://github.com/j-zulick/crossvet-next@v1.0.1"` works in a virtual environment too. Python 3.11 to 3.15. Three dependencies: httpx, the MCP Python SDK (1.x or 2.x) and python-dotenv.
 
 Check `crossvet --version` before running the demo or claim examples. This guide expects 1.0.1. If another version runs (an earlier install of 3.11.0, for example), use `type -a crossvet` to see which executable your shell finds first. Use the intended executable by absolute path or update your shell path.
 
