@@ -2,6 +2,11 @@
 
 All notable changes to Crossvet. Versions follow [Semantic Versioning](https://semver.org/). Release notes for 1.0.0 and later are in [docs/releases/](docs/releases/); the 3.x history is kept below.
 
+## [Unreleased]
+
+### Docs
+- [docs/examples/two-forks](docs/examples/two-forks/README.md): one keyless command shows Crossvet with its two forks. router-core, as the opt-in ranker, reorders Crossvet's ladder without adding to it; a changed build is refused; a private request never reaches it. Crossvet started the way T3 Code starts it answers `decide_claim` for every example packet exactly as the CLI does. Recorded run of 2026-12-18: 17 of 17 checks.
+
 ## [1.0.1] - 2026-12-10
 
 ### Added

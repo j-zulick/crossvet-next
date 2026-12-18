@@ -106,6 +106,8 @@ Crossvet works with two open-source projects, each kept as a fork on this accoun
 | [j-zulick/t3code](https://github.com/j-zulick/t3code) (unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code)) | The T3 Code desktop app starts `crossvet mcp` as an MCP server from its settings ([integrations/t3](integrations/t3/README.md)). The fork's [`crossvet-mcp-example`](https://github.com/j-zulick/t3code/tree/crossvet-mcp-example) branch adds a test showing that T3 passes an MCP server's arguments through, plus a docs example. Crossvet contains no T3 Code code. |
 | [j-zulick/router-core](https://github.com/j-zulick/router-core) (fork of [BlockRun's router-core](https://github.com/BlockRunAI/router-core)) | The opt-in ranker (`[router] ranker = "blockrun"`): router-core, pinned at `c3be611`, may reorder only the models Crossvet's own rules chose, and Crossvet checks the build's hash before each use. Off by default; no network, key or cost. [docs/BLOCKRUN.md](docs/BLOCKRUN.md) |
 
+See both in one command, with no key and no model call: `uv run python docs/examples/two-forks/demo_forks.py` ([what it shows, and a recorded run](docs/examples/two-forks/README.md)).
+
 Credits and licenses: [NOTICES.md](NOTICES.md).
 
 ## Tested with real API calls
