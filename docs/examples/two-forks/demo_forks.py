@@ -56,14 +56,14 @@ def sha256(path: Path) -> str:
 
 
 def router_core(given: str, work: Path) -> Path | None:
-    """Return dist/index.js of router-core at the pinned commit: the given checkout, or a fresh clone."""
-    if given:
-        repo = Path(given).expanduser()
-    else:
-        repo = work / "router-core"
-        subprocess.run(
-            ["git", "clone", "--quiet", ROUTER_CORE_URL, str(repo)], check=True
-        )
+    """Return dist/index.js of router-core at the pinned commit, from a clone of the given checkout or of the fork."""
+    # Always work in a clone inside the temporary folder, so a checkout you pass in keeps its
+    # branch and files: cloning a local path copies it without changing it.
+    source = str(Path(given).expanduser()) if given else ROUTER_CORE_URL
+    repo = work / "router-core"
+    subprocess.run(
+        ["git", "clone", "--quiet", "--no-checkout", source, str(repo)], check=True
+    )
     switched = subprocess.run(
         ["git", "-C", str(repo), "checkout", "--quiet", PINNED_COMMIT],
         capture_output=True,
@@ -71,7 +71,7 @@ def router_core(given: str, work: Path) -> Path | None:
     )
     if switched.returncode != 0:
         print(
-            f"{repo} could not switch to router-core {PINNED_COMMIT[:7]}: {switched.stderr.strip()}"
+            f"{source} has no router-core commit {PINNED_COMMIT[:7]}: {switched.stderr.strip()}"
         )
         return None
     return repo / "dist" / "index.js"

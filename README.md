@@ -106,7 +106,15 @@ Crossvet works with two open-source projects, each kept as a fork on this accoun
 | [j-zulick/t3code](https://github.com/j-zulick/t3code) (unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code)) | The T3 Code desktop app starts `crossvet mcp` as an MCP server from its settings ([integrations/t3](integrations/t3/README.md)). The fork's [`crossvet-mcp-example`](https://github.com/j-zulick/t3code/tree/crossvet-mcp-example) branch adds a test showing that T3 passes an MCP server's arguments through, plus a docs example. Crossvet contains no T3 Code code. |
 | [j-zulick/router-core](https://github.com/j-zulick/router-core) (fork of [BlockRun's router-core](https://github.com/BlockRunAI/router-core)) | The opt-in ranker (`[router] ranker = "blockrun"`): router-core, pinned at `c3be611`, may reorder only the models Crossvet's own rules chose, and Crossvet checks the build's hash before each use. Off by default; no network, key or cost. [docs/BLOCKRUN.md](docs/BLOCKRUN.md) |
 
-See both in one command, with no key and no model call: `uv run python docs/examples/two-forks/demo_forks.py` ([what it shows, and a recorded run](docs/examples/two-forks/README.md)).
+See both in one command, with no key and no model call. It needs git and Node 20.19 or later, and runs from a clone of this repository:
+
+```bash
+git clone https://github.com/j-zulick/crossvet-next.git && cd crossvet-next
+uv sync
+uv run python docs/examples/two-forks/demo_forks.py   # 17 passing checks
+```
+
+[What it shows, and a recorded run](docs/examples/two-forks/README.md).
 
 Credits and licenses: [NOTICES.md](NOTICES.md).
 
@@ -123,7 +131,7 @@ The checks for routing, review and scoring in the same run are listed in the [gu
 
 ## Project layout
 
-About 8,400 lines of Python in 28 modules, with 383 offline tests (some built from replies recorded from the real APIs) and 36 live ones. Three dependencies (httpx, the MCP Python SDK, python-dotenv); Python 3.11 to 3.13.
+About 8,700 lines of Python in 28 modules, with 443 offline tests (some built from replies recorded from the real APIs) and 36 live ones. Three dependencies (httpx, the MCP Python SDK, python-dotenv); Python 3.11 to 3.15.
 
 | File | What it does |
 |---|---|
@@ -131,7 +139,7 @@ About 8,400 lines of Python in 28 modules, with 383 offline tests (some built fr
 | `src/crossvet/providers.py` | OpenAI, Anthropic, Google, xAI, OpenRouter, Ollama and any OpenAI-compatible server through one function |
 | `src/crossvet/relay.py` | Agents' requests with tools: streamed, translated for OpenAI's Responses API, reasoning kept across tool steps |
 | `src/crossvet/server.py` | The OpenAI-compatible server for Hermes and other chat apps |
-| `src/crossvet/mcp_server.py` | 16 MCP tools: `list_models`, `ask_model`, `recent_turns`, `ask`, `explain_route`, `compare_models`, `challenge`, `review_diff`, `leaderboard`, `rate_answer`, notes and handoffs |
+| `src/crossvet/mcp_server.py` | 17 MCP tools: `list_models`, `ask_model`, `recent_turns`, `ask`, `explain_route`, `compare_models`, `challenge`, `review_diff`, `leaderboard`, `rate_answer`, `decide_claim`, notes and handoffs (plus four web tools when SerpVet is set up) |
 | `src/crossvet/routing.py`, `classify.py` | `auto`: private requests, inputs, the kind of task, slots, goals, the ladder, and the explanation |
 | `src/crossvet/review.py`, `review_bench.py` | Second-vendor review with findings checked against the diff, fix rounds, decision records; the review benchmarks |
 | `src/crossvet/score.py` | The opt-in judge, shadow answers, calibration against your ratings, the leaderboard |
@@ -145,7 +153,7 @@ About 8,400 lines of Python in 28 modules, with 383 offline tests (some built fr
 
 ## Documentation
 
-[Using Crossvet](docs/CHAT.md) · [Setup](docs/SETUP.md) · [Routing and evaluation](docs/ROUTING-AND-EVALUATION.md) · [Architecture](docs/ARCHITECTURE.md) · [Design decisions](docs/DESIGN-DECISIONS.md) · [Security model](docs/SECURITY-MODEL.md) · [What stays stable](docs/STABILITY.md) · [Running it every day](docs/DEPLOY.md) · [Herdr](docs/HERDR.md) · [SerpVet](docs/SERPVET.md) · [Moving to 3.x](docs/MIGRATING.md) · [Changelog](CHANGELOG.md)
+[Using Crossvet](docs/CHAT.md) · [Setup](docs/SETUP.md) · [Routing and evaluation](docs/ROUTING-AND-EVALUATION.md) · [Architecture](docs/ARCHITECTURE.md) · [Design decisions](docs/DESIGN-DECISIONS.md) · [Security model](docs/SECURITY-MODEL.md) · [What stays stable](docs/STABILITY.md) · [Running it every day](docs/DEPLOY.md) · [Herdr](docs/HERDR.md) · [SerpVet](docs/SERPVET.md) · [Coming from the earlier crossvet repo](docs/MIGRATING.md) · [Changelog](CHANGELOG.md)
 
 ## License
 

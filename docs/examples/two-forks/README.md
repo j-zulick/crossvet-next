@@ -3,12 +3,13 @@
 Crossvet works with two open-source projects, each kept as a fork on this account: [router-core](https://github.com/j-zulick/router-core) (BlockRun's router, used as Crossvet's opt-in ranker) and [T3 Code](https://github.com/j-zulick/t3code) (a desktop app for coding agents that starts Crossvet as an MCP server). This demo shows both. It sends no request to any model, needs no key and costs nothing.
 
 ```bash
+git clone https://github.com/j-zulick/crossvet-next.git && cd crossvet-next
 uv sync
 uv run python docs/examples/two-forks/demo_forks.py                            # clones router-core at the pinned commit
-uv run python docs/examples/two-forks/demo_forks.py --router-core ~/router-core  # or use a checkout you have
+uv run python docs/examples/two-forks/demo_forks.py --router-core ~/router-core  # or copies a checkout you have
 ```
 
-It needs git and Node 20.19 or later, and exits 1 if any check fails.
+It needs git and Node 20.19 or later, and exits 1 if any check fails. It works in a temporary folder: a checkout you pass with `--router-core` is copied there, so its branch and files are left as they were. That checkout needs the pinned commit `c3be611`.
 
 ## What it shows
 
