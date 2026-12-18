@@ -6,6 +6,7 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ### Fixed
 - The two-forks demo no longer changes a router-core checkout passed with `--router-core`: it copies it into its temporary folder and switches the copy to the pinned commit. It used to leave that checkout on a detached `c3be611`.
+- A `--router-core` folder that is missing or not a git checkout ends the demo with one line naming it and exit 1, not a traceback.
 
 ### Docs
 - The README and the two-forks guide say the demo runs from a clone of this repository. Counts brought up to date: 443 offline tests, 17 MCP tools, Python 3.11 to 3.15 (also in the package classifiers, as CI tests). The migration guide says this repository continues the earlier one.

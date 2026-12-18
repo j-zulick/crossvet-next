@@ -61,9 +61,14 @@ def router_core(given: str, work: Path) -> Path | None:
     # branch and files: cloning a local path copies it without changing it.
     source = str(Path(given).expanduser()) if given else ROUTER_CORE_URL
     repo = work / "router-core"
-    subprocess.run(
-        ["git", "clone", "--quiet", "--no-checkout", source, str(repo)], check=True
+    cloned = subprocess.run(
+        ["git", "clone", "--quiet", "--no-checkout", source, str(repo)],
+        capture_output=True,
+        text=True,
     )
+    if cloned.returncode != 0:
+        print(f"{source} could not be cloned: {cloned.stderr.strip()}")
+        return None
     switched = subprocess.run(
         ["git", "-C", str(repo), "checkout", "--quiet", PINNED_COMMIT],
         capture_output=True,
