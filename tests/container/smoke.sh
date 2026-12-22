@@ -60,11 +60,12 @@ pass "requests need the token"
 
 docker compose exec -T crossvet crossvet note "kept across an upgrade" >/dev/null
 docker compose exec -T crossvet test -f /data/lab.db || fail "the notes were not written to the volume (/data)"
+docker compose exec -T crossvet test -f /data/chat.db || fail "the log was not written to the volume (/data)"
 docker compose down
 docker compose up -d
 healthy
 docker compose exec -T crossvet crossvet notes | grep -q "kept across an upgrade" || fail "the notes are gone after the container was recreated"
-pass "history and notes survive a new container"
+pass "the log and notes are in the volume, and notes survive a new container"
 
 docker compose exec -T crossvet crossvet backup /data/backup >/dev/null
 docker compose exec -T crossvet sh -c 'cd /data/backup && sha256sum -c SHA256SUMS' >/dev/null
