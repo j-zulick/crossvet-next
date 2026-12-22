@@ -55,6 +55,14 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def reason(stderr: str) -> str:
+    """Return the one line of git's error output that says what failed."""
+    lines = stderr.strip().splitlines() or ["git gave no reason"]
+    return next(
+        (line for line in lines if line.startswith(("fatal:", "error:"))), lines[-1]
+    )
+
+
 def router_core(given: str, work: Path) -> Path | None:
     """Return dist/index.js of router-core at the pinned commit, from a clone of the given checkout or of the fork."""
     # Always work in a clone inside the temporary folder, so a checkout you pass in keeps its
@@ -67,7 +75,7 @@ def router_core(given: str, work: Path) -> Path | None:
         text=True,
     )
     if cloned.returncode != 0:
-        print(f"{source} could not be cloned: {cloned.stderr.strip()}")
+        print(f"{source} could not be cloned: {reason(cloned.stderr)}")
         return None
     switched = subprocess.run(
         ["git", "-C", str(repo), "checkout", "--quiet", PINNED_COMMIT],
@@ -76,7 +84,7 @@ def router_core(given: str, work: Path) -> Path | None:
     )
     if switched.returncode != 0:
         print(
-            f"{source} has no router-core commit {PINNED_COMMIT[:7]}: {switched.stderr.strip()}"
+            f"{source} has no router-core commit {PINNED_COMMIT[:7]}: {reason(switched.stderr)}"
         )
         return None
     return repo / "dist" / "index.js"

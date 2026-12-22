@@ -35,8 +35,8 @@ Shortened: the typed lines sit next to the answers and the `/cost` table is summ
 ## Quick start
 
 ```bash
-uv tool install "git+https://github.com/j-zulick/crossvet-next@v1.0.1"
-crossvet --version      # crossvet 1.0.1
+uv tool install "git+https://github.com/j-zulick/crossvet-next@v1.0.2"
+crossvet --version      # crossvet 1.0.2
 crossvet demo           # offline, no keys: 10 passing checks
 crossvet claim --schema # the claim input schema
 ```
@@ -127,11 +127,11 @@ Credits and licenses: [NOTICES.md](NOTICES.md).
 - `crossvet serve`, started as its own process, answered `/health` and an HTTP request;
 - a per-call cap and a rejected key stopped calls before they were made; the MCP server listed its 16 tools and answered.
 
-The checks for routing, review and scoring in the same run are listed in the [guide](docs/ROUTING-AND-EVALUATION.md#tested-with-real-api-calls). Not tested live yet: the Hermes, Cursor, Claude Code and Codex apps themselves (and the plugin and skills inside them), scoring over weeks of real traffic, a launchd agent loaded on macOS, the container image, xAI and local models. Google answered through `crossvet ask`, OpenRouter answered one call, and Hermes chatted through `crossvet serve` ([transcript](docs/live-runs/2026-12-03-hermes.md)). A Codex handoff and a Claude Code handoff each ran in a Herdr terminal and returned the right answer ([Codex run](docs/live-runs/2026-12-04-herdr-handoff.md), [Claude Code run](docs/live-runs/2026-12-09-herdr-claude-code-handoff.md)).
+The checks for routing, review and scoring in the same run are listed in the [guide](docs/ROUTING-AND-EVALUATION.md#tested-with-real-api-calls). Not tested live yet: the Hermes, Cursor, Claude Code and Codex apps themselves (and the plugin and skills inside them), scoring over weeks of real traffic, a launchd agent loaded on macOS, the container answering a chat with a real key (CI builds it and checks startup, the token and kept history), xAI and local models. Google answered through `crossvet ask`, OpenRouter answered one call, and Hermes chatted through `crossvet serve` ([transcript](docs/live-runs/2026-12-03-hermes.md)). A Codex handoff and a Claude Code handoff each ran in a Herdr terminal and returned the right answer ([Codex run](docs/live-runs/2026-12-04-herdr-handoff.md), [Claude Code run](docs/live-runs/2026-12-09-herdr-claude-code-handoff.md)).
 
 ## Project layout
 
-About 8,700 lines of Python in 28 modules, with 443 offline tests (some built from replies recorded from the real APIs) and 36 live ones. Three dependencies (httpx, the MCP Python SDK, python-dotenv); Python 3.11 to 3.15.
+About 8,700 lines of Python in 28 modules, with 446 offline tests (some built from replies recorded from the real APIs) and 36 live ones. Three dependencies (httpx, the MCP Python SDK, python-dotenv); Python 3.11 to 3.15.
 
 | File | What it does |
 |---|---|

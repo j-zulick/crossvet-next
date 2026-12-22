@@ -99,6 +99,19 @@ def test_report_dashboard_and_export(cv, fake):
     assert line["question"] == Q and line["rating"] == 1
 
 
+def test_restore_never_replaces_notes_without_force(tmp_path, fake):
+    old, new = (Crossvet(_settings(), Store(str(tmp_path / f"{n}.db")), streamer=fake.stream, lab=Lab(str(tmp_path / f"{n}-lab.db")))
+                for n in ("old", "new"))
+    old.lab.save_note("from the backup", "")
+    care.backup(old, tmp_path / "bk")
+    new.lab.save_note("written since", "")  # a note and no turns: the log alone looks empty
+    with pytest.raises(ValueError, match="1 notes"):
+        care.restore(new, tmp_path / "bk")
+    assert [n["text"] for n in new.lab.search_notes("")] == ["written since"]
+    care.restore(new, tmp_path / "bk", force=True)
+    assert [n["text"] for n in new.lab.search_notes("")] == ["from the backup"]
+
+
 def test_backup_and_restore_check_the_sums(tmp_path, fake):
     cv = Crossvet(_settings(), Store(str(tmp_path / "chat.db")), streamer=fake.stream, lab=Lab(str(tmp_path / "lab.db")))
     cv.ask("luna", [{"role": "user", "content": Q}])
