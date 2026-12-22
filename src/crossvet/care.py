@@ -197,6 +197,9 @@ def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+LAB_RECORDS = ("notes", "ratings", "routes", "handoffs", "reviews", "scores", "decisions")  # what restore must not replace silently
+
+
 def backup(cv: Crossvet, folder: Path) -> str:
     """Write consistent copies of the log and the lab file, and their SHA-256 sums, into ``folder``."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -228,6 +231,10 @@ def restore(cv: Crossvet, folder: Path, force: bool = False) -> str:
     turns = cv.store.db.execute("SELECT COUNT(*) FROM turns").fetchone()[0]
     if turns and not force:
         raise ValueError(f"the log has {turns} turns; add --force to replace it with the backup")
+    kept = {t: cv.lab.db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in LAB_RECORDS}
+    if any(kept.values()) and not force:
+        found = ", ".join(f"{n} {t}" for t, n in kept.items() if n)
+        raise ValueError(f"the lab file has {found}; add --force to replace it with the backup")
     for name, db in zip(FILES, (cv.store.db, cv.lab.db), strict=True):
         source = sqlite3.connect(folder / name)
         with db.lock:

@@ -1,6 +1,6 @@
 # Moving to Crossvet 3
 
-This repository continues the earlier [j-zulick/crossvet](https://github.com/j-zulick/crossvet) (2.x and 3.x). Its 1.0.x releases come after the last 3.x release, 3.11.1, and keep everything below; the install line installs 1.0.1.
+This repository continues the earlier [j-zulick/crossvet](https://github.com/j-zulick/crossvet) (2.x and 3.x). Its 1.0.x releases come after the last 3.x release, 3.11.1, and keep everything below; the install line installs 1.0.2.
 
 ## From 2.x
 

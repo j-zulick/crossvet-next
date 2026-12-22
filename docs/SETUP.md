@@ -40,7 +40,7 @@ uv tool install --force "git+https://github.com/j-zulick/crossvet-next@v1.0.1"
 crossvet --version
 ```
 
-Expect 1.0.1. The installed tool behaves the same in 1.0.1 and 1.0.2, and settings and history files are the same; 1.0.2 fixes the container only. If you run the container, back up first: 1.0.1 can keep its history outside the volume ([docs/DEPLOY.md](DEPLOY.md#upgrading-a-container-from-101-or-earlier)). The [1.0.1 release](https://github.com/j-zulick/crossvet-next/releases/tag/v1.0.1) also has its wheel, for the [release-wheel steps](#install-the-release-wheel) above. To return, install `@v1.0.2` the same way.
+Expect 1.0.1. Settings and history files are the same. 1.0.1 lacks two fixes: `crossvet restore` can replace notes and ratings without asking when the log has no turns, and the container can keep its history outside the volume. Before going back to a 1.0.1 container, set `CROSSVET_DB=/data/chat.db` in `.env`, so it keeps using the volume. The [1.0.1 release](https://github.com/j-zulick/crossvet-next/releases/tag/v1.0.1) also has its wheel, for the [release-wheel steps](#install-the-release-wheel) above. To return, install `@v1.0.2` the same way.
 
 **Second fallback: 3.11.1.** `uv tool install --force "git+https://github.com/j-zulick/crossvet@v3.11.1"` installs the last 3.x release from the earlier public repository, `j-zulick/crossvet`. 3.11.1 is 3.11.0 plus the per-call cap fix that 1.0.x also has; 3.11.0 lacks that fix. Settings and history files work with 1.0.x and 3.11.x.
 

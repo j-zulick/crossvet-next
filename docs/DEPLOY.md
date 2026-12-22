@@ -32,17 +32,27 @@ curl -s http://127.0.0.1:8787/health
 - The log and the lab file live in the `crossvet-data` volume (`/data/chat.db`, `/data/lab.db`). `docker compose exec crossvet crossvet backup /data/backup` makes a copy with SHA-256 sums.
 - **Komodo:** create a Stack from this repository (or your fork) with `compose.yaml` as the compose file, and put the variables from `.env.example` in the Stack's environment. Komodo builds the image and keeps it running.
 
-CI builds the image on every pull request and checks it with [`tests/container/smoke.sh`](../tests/container/smoke.sh): it refuses to start without a token, runs as a non-root user, answers only with the token, and keeps notes when the container is replaced. No provider is called. Run the same script yourself if you have Docker.
+CI builds the image on every pull request and checks it with [`tests/container/smoke.sh`](../tests/container/smoke.sh): it refuses to start without a token, runs as a non-root user, answers only with the token, and keeps notes when the container is replaced. No provider is called. To run the script yourself you need Docker with Compose, curl and openssl, and port 8787 free.
 
 ### Upgrading a container from 1.0.1 or earlier
 
-Up to 1.0.1, a `.env` copied from `.env.example` (with `CROSSVET_DB=` left empty) kept the log and the lab file inside the container instead of the volume, so replacing the container loses them. Copy them out **before** you rebuild:
+Up to 1.0.1, a `.env` copied from `.env.example` (with `CROSSVET_DB=` left empty) kept the log and the lab file inside the container instead of the volume, so replacing the container loses them. Copy them out **before** you replace it:
 
 ```bash
-docker compose exec crossvet crossvet backup /data/before-1.0.2    # with the old container still running
-git pull && docker compose up -d --build
-docker compose exec crossvet crossvet log                          # is your history here?
-docker compose exec crossvet crossvet restore /data/before-1.0.2   # only if it is not
+git pull && docker compose build                                   # the old container keeps running
+# stop sending requests, then back up; the new container starts only if the backup worked
+docker compose exec crossvet crossvet backup /data/before-1.0.2 && docker compose up -d
+docker compose exec crossvet crossvet log                          # are your turns here?
+docker compose exec crossvet crossvet notes                        # and your notes?
 ```
 
-If you had set `CROSSVET_DB=/data/chat.db` yourself, your history is already in the volume and there is nothing to restore; `restore` refuses to replace a log that has turns unless you add `--force`.
+If both are there, you are done: your history was already in the volume. If both are empty, put the backup back:
+
+```bash
+docker compose exec crossvet crossvet restore /data/before-1.0.2
+```
+
+- Run the backup line once. Running it again after the upgrade overwrites the backup.
+- If the backup fails, stop. Do not replace the container, because it holds the only copy.
+- `restore` replaces the log and the lab file; it does not merge them. It refuses when either has anything in it. If you find some turns or notes but not the ones you expect, run `crossvet backup /data/volume-before-restore` in the container first, then decide which set to keep; `restore --force` replaces what is there.
+- If you mount a folder of the server at `/data` instead of the named volume, it must be writable by user id 10001.

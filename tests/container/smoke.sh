@@ -6,6 +6,7 @@ set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 work=$(mktemp -d)
+unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_ENV_FILES  # use only the copied compose.yaml and .env
 export COMPOSE_PROJECT_NAME="crossvet-smoke-$$"
 base=http://127.0.0.1:8787
 
@@ -38,9 +39,11 @@ cp .env.example .env
 docker compose build --quiet
 pass "the image builds"
 
-if out=$(timeout 30 docker run --rm --env-file .env "$COMPOSE_PROJECT_NAME" 2>&1); then
-  fail "the server started without a CROSSVET_TOKEN"
-fi
+# exit status 2 is the server's own refusal; "sleep, then stop it" bounds the wait if it starts instead
+(sleep 30; docker stop "$COMPOSE_PROJECT_NAME-no-token" >/dev/null 2>&1) &
+status=0
+out=$(docker run --rm --name "$COMPOSE_PROJECT_NAME-no-token" --env-file .env "$COMPOSE_PROJECT_NAME" 2>&1) || status=$?
+[ "$status" -eq 2 ] || fail "without a CROSSVET_TOKEN it ended with status $status, not the refusal (2): $out"
 grep -q CROSSVET_TOKEN <<<"$out" || fail "the refusal does not name CROSSVET_TOKEN: $out"
 pass "without a CROSSVET_TOKEN it refuses to start and says why"
 

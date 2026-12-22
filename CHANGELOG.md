@@ -8,6 +8,7 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ### Fixed
 - The container keeps its log, notes and ratings in the `/data` volume when `.env` is copied from `.env.example`, as docs/DEPLOY.md says to. The empty `CROSSVET_DB=` line in that file overrode the image's own setting, so they went to a folder inside the container and were lost when it was replaced. If you run the container, back up before you rebuild ([docs/DEPLOY.md](docs/DEPLOY.md#upgrading-a-container-from-101-or-earlier)).
+- `crossvet restore` refuses to replace notes, ratings, routes, handoffs, reviews, scores or decisions unless you add `--force`. It only checked the log for turns, so with notes and no turns it replaced them without asking.
 - When git fails, the two-forks demo prints the one line that says why, not all of git's output.
 - The two-forks demo no longer changes a router-core checkout passed with `--router-core`: it copies it into its temporary folder and switches the copy to the pinned commit. It used to leave that checkout on a detached `c3be611`.
 - A `--router-core` folder that is missing or not a git checkout ends the demo with one line naming it and exit 1, not a traceback.
