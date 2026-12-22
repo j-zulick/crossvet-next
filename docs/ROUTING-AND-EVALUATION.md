@@ -124,4 +124,4 @@ From the [run of 2026-11-27](live-runs/2026-11-27-v3.6.1.md) (26 of 26 checks, $
 
 The live runs found five problems before release, all fixed and covered by tests ([3.0.0](live-runs/2026-11-26-v3.0.0.md), [3.2.0](live-runs/2026-11-26-v3.2.0.md)): "ZIP code" counted as program code; a short fact plus a question was not counted as quick; "answer in one sentence" made a question count as a summary; parallel calls could collide on the log's one SQLite connection; and a lab file could end up next to the wrong log.
 
-Not tested live yet: scoring over weeks of real traffic, the plugin and skills inside the apps, and handoffs.
+Not tested live yet: scoring over weeks of real traffic, and the plugin and skills inside the apps. A Codex and a Claude Code handoff each ran live in a Herdr terminal ([runs](HERDR.md)).

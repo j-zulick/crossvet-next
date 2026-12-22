@@ -57,6 +57,14 @@ jobs:
       - name: Tests on the light install
         run: /tmp/light/bin/python -m pytest -q -p no:cacheprovider tests/unit
 
+  container:
+    # the image as docs/DEPLOY.md sets it up: token required, non-root, history kept in the volume
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - run: tests/container/smoke.sh
+
   secrets:
     runs-on: ubuntu-latest
     permissions:
