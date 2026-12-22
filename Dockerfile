@@ -6,7 +6,10 @@ RUN useradd --create-home --uid 10001 crossvet
 WORKDIR /app
 COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
-RUN pip install --no-cache-dir . && mkdir -p /data && chown crossvet /data
+# Crossvet's default data folder is the /data volume, so history is kept even when .env leaves CROSSVET_DB empty
+# (as .env.example does), which overrides the ENV line below.
+RUN pip install --no-cache-dir . && mkdir -p /data /home/crossvet/.local/share \
+    && ln -s /data /home/crossvet/.local/share/crossvet && chown -R crossvet /data /home/crossvet/.local
 
 USER crossvet
 ENV CROSSVET_DB=/data/chat.db

@@ -4,11 +4,19 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-22
+
 ### Fixed
+- The container keeps its log, notes and ratings in the `/data` volume when `.env` is copied from `.env.example`, as docs/DEPLOY.md says to. The empty `CROSSVET_DB=` line in that file overrode the image's own setting, so they went to a folder inside the container and were lost when it was replaced. If you run the container, back up before you rebuild ([docs/DEPLOY.md](docs/DEPLOY.md#upgrading-a-container-from-101-or-earlier)).
+- When git fails, the two-forks demo prints the one line that says why, not all of git's output.
 - The two-forks demo no longer changes a router-core checkout passed with `--router-core`: it copies it into its temporary folder and switches the copy to the pinned commit. It used to leave that checkout on a detached `c3be611`.
 - A `--router-core` folder that is missing or not a git checkout ends the demo with one line naming it and exit 1, not a traceback.
 
+### Added
+- CI builds the container and checks it (`tests/container/smoke.sh`): no start without a token, a non-root user, requests refused without the token, and notes kept when the container is replaced. It had never been built in CI.
+
 ### Docs
+- docs/ROUTING-AND-EVALUATION.md no longer lists handoffs as untested: a Codex and a Claude Code handoff have each run live.
 - The README and the two-forks guide say the demo runs from a clone of this repository. Counts brought up to date: 443 offline tests, 17 MCP tools, Python 3.11 to 3.15 (also in the package classifiers, as CI tests). The migration guide says this repository continues the earlier one.
 - [docs/examples/two-forks](docs/examples/two-forks/README.md): one keyless command shows Crossvet with its two forks. router-core, as the opt-in ranker, reorders Crossvet's ladder without adding to it; a changed build is refused; a private request never reaches it. Crossvet started the way T3 Code starts it answers `decide_claim` for every example packet exactly as the CLI does. Recorded run of 2026-12-18: 17 of 17 checks.
 

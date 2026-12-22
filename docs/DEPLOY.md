@@ -32,4 +32,17 @@ curl -s http://127.0.0.1:8787/health
 - The log and the lab file live in the `crossvet-data` volume (`/data/chat.db`, `/data/lab.db`). `docker compose exec crossvet crossvet backup /data/backup` makes a copy with SHA-256 sums.
 - **Komodo:** create a Stack from this repository (or your fork) with `compose.yaml` as the compose file, and put the variables from `.env.example` in the Stack's environment. Komodo builds the image and keeps it running.
 
-The container image is not built in the project's CI or its live runs yet; build it yourself with `docker compose build`.
+CI builds the image on every pull request and checks it with [`tests/container/smoke.sh`](../tests/container/smoke.sh): it refuses to start without a token, runs as a non-root user, answers only with the token, and keeps notes when the container is replaced. No provider is called. Run the same script yourself if you have Docker.
+
+### Upgrading a container from 1.0.1 or earlier
+
+Up to 1.0.1, a `.env` copied from `.env.example` (with `CROSSVET_DB=` left empty) kept the log and the lab file inside the container instead of the volume, so replacing the container loses them. Copy them out **before** you rebuild:
+
+```bash
+docker compose exec crossvet crossvet backup /data/before-1.0.2    # with the old container still running
+git pull && docker compose up -d --build
+docker compose exec crossvet crossvet log                          # is your history here?
+docker compose exec crossvet crossvet restore /data/before-1.0.2   # only if it is not
+```
+
+If you had set `CROSSVET_DB=/data/chat.db` yourself, your history is already in the volume and there is nothing to restore; `restore` refuses to replace a log that has turns unless you add `--force`.

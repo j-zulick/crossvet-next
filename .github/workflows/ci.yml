@@ -64,6 +64,24 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - run: tests/container/smoke.sh
+      - name: TEMPORARY proof on the 1.0.1 image
+        run: |
+          git fetch --depth 1 origin tag v1.0.1
+          cp Dockerfile /tmp/new.Dockerfile
+          git show v1.0.1:Dockerfile > Dockerfile
+          if tests/container/smoke.sh > /tmp/old.log 2>&1; then echo "1.0.1 passed: the test proves nothing"; exit 1; fi
+          grep "FAIL" /tmp/old.log
+          grep -q "FAIL  the notes were not written to the volume" /tmp/old.log
+          # the documented upgrade, from a running 1.0.1 container
+          sed "s|^CROSSVET_TOKEN=.*|CROSSVET_TOKEN=$(openssl rand -hex 16)|" .env.example > .env
+          docker compose up -d --build --quiet-pull && sleep 8
+          docker compose exec -T crossvet crossvet note "from the old container"
+          docker compose exec -T crossvet crossvet backup /data/before-1.0.2
+          cp /tmp/new.Dockerfile Dockerfile
+          docker compose up -d --build && sleep 8
+          docker compose exec -T crossvet crossvet notes | tee /tmp/a; grep -q "no notes" /tmp/a
+          docker compose exec -T crossvet crossvet restore /data/before-1.0.2
+          docker compose exec -T crossvet crossvet notes | grep "from the old container"
 
   secrets:
     runs-on: ubuntu-latest

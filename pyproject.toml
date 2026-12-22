@@ -1,6 +1,6 @@
 [project]
 name = "crossvet"
-version = "1.0.1"
+version = "1.0.2"
 description = "One chat, any model: use Claude, ChatGPT, Gemini, Grok or a local model from Hermes, Cursor, Claude Code, Codex or a terminal. Pick the model yourself, or let Crossvet choose and show why."
 authors = [
     { name = "Joseph Zulick" },
