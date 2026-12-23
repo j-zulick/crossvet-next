@@ -62,7 +62,7 @@ _MARKS = (r"\[private\]|\bconfidential\b|\bdo not share\b|\bsk-[A-Za-z0-9_-]{16,
 _PRIVATE = re.compile(_MARKS + r"\b(?:\d[ -]?){15,16}\b", re.IGNORECASE)
 _CARD = r"\b(?:\d{15,16}|\d{4}([ -])\d{4}\1\d{4}\1\d{4}|\d{4}([ -])\d{6}\2\d{5})\b"  # as cards are written: 4-4-4-4 or 4-6-5
 _PRIVATE_DATA = re.compile(_MARKS + _CARD, re.IGNORECASE)  # for text you did not type
-_PRIVATE_WORDS = ("confidential", "do not share")  # in an app's own instructions these are rules, not private text
+_PRIVATE_WORDS = ("confidential", "do not share")  # in instructions and web pages these are rules and policies, not private text
 _CARD_START = re.compile(r"3[47]\d{13}|(?:[456]\d{3}|35[2-8]\d|2(?:22[1-9]|2[3-9]\d|[3-6]\d\d|7[01]\d|720))\d{12}")
 _NAME = re.compile(r"sk-[a-z_-]+")  # a style or package name (sk-fading-circle), not a key: keys have digits or capitals
 _EMBEDDED_IMAGE = re.compile(r"data:image/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]*")
@@ -208,11 +208,11 @@ def private_in(messages: list[dict[str, Any]]) -> str:
     ordered = ([latest] if latest is not None else []) + [m for m in reversed(messages) if m is not latest]
     for message in ordered:
         role = str(message.get("role") or "")
-        rules = role in ("system", "developer", REQUEST)
+        rules = role in ("system", "developer")  # web sources are added as a system message too
         found = looks_private(text_of(message.get("content"))) if role == "user" else ""
         found = found or next(filter(None, (looks_private(t, yours=False, words=not rules) for t in _texts(message))), "")
         if found:
-            where = ("in the request's other fields" if role == REQUEST else "in the system message" if rules else
+            where = ("in the request's other fields" if role == REQUEST else "in the system message or a web source" if rules else
                      "in a tool result" if role in ("tool", "function") else "in an earlier message")
             return found if message is latest else f"{found}, {where}"
     return ""

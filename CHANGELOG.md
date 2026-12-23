@@ -7,16 +7,17 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 ## [1.0.6] - 2026-12-23
 
 ### Security
-- `auto`, and a slot or goal you name (`crossvet/strong`, `crossvet/cheapest`), check the whole conversation for private text before choosing a model. They checked only your latest message, so a key, a card or ID number or "confidential" text from an earlier message, a tool call, a tool result or a web page went to a cloud model with the next harmless question. Such a request now goes to the `private` slot, or is refused when that slot is empty. A model you name yourself is not affected. Undo: `[router] private_auto = false` turns the whole check off.
+- `auto`, and a slot or goal you name (`crossvet/strong`, `crossvet/cheapest`), check the whole conversation for private text before choosing a model. They checked only your latest message, so a key, a card or ID number or "confidential" text from an earlier message, a tool call, a tool result or a web page went to a cloud model with the next harmless question. Such a request now goes to the `private` slot, or is refused when that slot is empty. A model you name yourself is not affected. In web sources, as in an app's own instructions, only keys, card and ID numbers and `[private]` count, because "confidential" is on many public pages. Undo: `[router] private_auto = false` turns the whole check off.
 - With `[serpvet] auto_fresh` on, nothing from a conversation that looks private is searched for on the web automatically.
 - The automatic citation check no longer sends an answer that looks private, or that came from the `private` slot, to another vendor. It says the citation was not checked.
+- The terminal chat stays on the `private` slot once that slot has answered, until `/new` or a model you name.
 - With `[score] enabled`, an answer that looks private, or that came from the `private` slot, is never sent to the judge.
 
 ### Fixed
 - In the terminal chat, a refused private request no longer ends the chat, also after `/retry`.
 
 ### Docs
-- Counts brought up to date: 525 offline tests.
+- Counts brought up to date: 526 offline tests.
 
 ## [1.0.5] - 2026-12-23
 

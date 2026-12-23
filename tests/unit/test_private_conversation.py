@@ -143,7 +143,7 @@ def test_an_agents_request_is_refused_by_the_server_before_anything_is_sent(make
         reply = client.post("/v1/chat/completions", json={"model": "auto", "stream": stream, "tools": tools,
                                                           "messages": [*EARLIER["a tool result"][0], NEXT]})
         assert reply.status_code == 400 and reply.json()["error"]["type"] == "private_request"
-    for field in ({"metadata": {"note": KEY}}, {"prediction": {"type": "content", "content": f"card {CARD}"}}):
+    for field in ({"metadata": {"note": KEY}}, {"prediction": {"type": "content", "content": "Confidential memo"}}):
         reply = client.post("/v1/chat/completions", json={"model": "auto", "tools": tools, "messages": [NEXT], **field})
         assert reply.status_code == 400 and "in the request's other fields" in reply.json()["error"]["message"]
     assert fake.calls == [] and fake.relayed == []
@@ -206,6 +206,23 @@ def test_a_refusal_in_the_terminal_chat_keeps_the_chat_open(make, fake, monkeypa
     assert cli.main(["chat", "-m", "auto"]) == 0
     assert "was not sent anywhere" in capsys.readouterr().out
     assert len(fake.calls) == 1 and CARD not in json.dumps(fake.calls[0][1])  # the refused message is not sent later either
+
+
+def chat(monkeypatch, cv, *said):
+    monkeypatch.setattr("crossvet.core.Crossvet", lambda *a, **k: cv)
+    lines = iter([*said, "/quit"])
+    monkeypatch.setattr("builtins.input", lambda _: next(lines))
+    assert cli.main(["chat", "-m", "auto"]) == 0
+
+
+def test_the_terminal_chat_stays_private_after_the_private_text_is_no_longer_sent(make, fake, monkeypatch):
+    cv = make(slots=LOCAL)
+    monkeypatch.setattr(cv, "ground", lambda **k: page(f"The deploy key is {KEY}. Launch on 3 March."))
+    fake.on("ollama:gemma3", "The launch is on 3 March.").on("anthropic:claude-sonnet-5-5", "Tacoma.")
+    chat(monkeypatch, cv, "/read https://example.com/a", "Now write a haiku about it.", "/retry stronger",
+         "/model sonnet", "Name one truck.", "/model auto", "/new", "Name one truck.")
+    assert [m for m, _ in fake.calls[:4]] == ["ollama:gemma3"] * 3 + ["anthropic:claude-sonnet-5-5"]
+    assert fake.calls[4][0] != "ollama:gemma3" and "3 March" not in json.dumps(fake.calls[4][1])
 
 
 @pytest.mark.parametrize("retry", ["/retry", "/retry stronger"])

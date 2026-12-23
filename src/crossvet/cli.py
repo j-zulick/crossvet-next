@@ -271,6 +271,7 @@ def cmd_chat(args: argparse.Namespace) -> int:
                     f"crossvet/{routing.stronger(cv.config, decision)}"
             else:
                 retry_model = model
+            retry_model = _kept_private(cv, retry_model, thread)
             print(f"{retry_model}> ", end="", flush=True)
             pieces = []
             status.report("working")
@@ -293,7 +294,8 @@ def cmd_chat(args: argparse.Namespace) -> int:
             messages.append({"role": "assistant", "content": "".join(pieces)})
             continue
         messages.append({"role": "user", "content": line})
-        grounding = cv.auto_grounding(messages[-HISTORY_MESSAGES:])
+        kept = _kept_private(cv, model, thread) == "crossvet/private"
+        grounding = None if kept else cv.auto_grounding(messages[-HISTORY_MESSAGES:])
         if _chat_answer(cv, model, messages, thread, grounding):
             last_grounding = grounding
 
@@ -313,6 +315,15 @@ def _print_checks(cv, answer) -> None:  # noqa: ANN001
         print(evidence.checks_text(rows))
 
 
+def _kept_private(cv, model: str, thread: str) -> str:  # noqa: ANN001
+    """Return the model to ask: the private slot once it has answered in this conversation, unless you name a model."""
+    from crossvet import routing
+
+    if cv.config.private_auto and routing.is_auto(model) and (cv.lab.decision(thread=thread) or {}).get("slot") == "private":
+        return "crossvet/private"  # its answers are in what is sent, even when the private text no longer is
+    return model
+
+
 def _grounding_why(g) -> str:  # noqa: ANN001 - a serpvet.Grounding
     how = {"auto_fresh": "automatically ([serpvet] auto_fresh: the request asks for something current)",
            "read": "by /read", "search": "by /web"}.get(g.kind, g.kind)
@@ -327,6 +338,7 @@ def _chat_answer(cv, model: str, messages: list, thread: str, grounding=None) ->
     from crossvet import routing, serpvet
     from crossvet.core import Answer
 
+    model = _kept_private(cv, model, thread)
     print(f"{model}> ", end="", flush=True)
     status.report("working")
     try:
