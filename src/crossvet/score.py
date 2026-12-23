@@ -92,7 +92,10 @@ def candidates(cv: Crossvet, limit: int, since: float = 0.0) -> list[dict[str, A
     done = {r["turn_id"] for r in cv.lab.db.execute("SELECT turn_id FROM scores WHERE shadow_of IS NULL").fetchall()}
     out = []
     for row in rows:
-        if row["turn"] in done or (apps and row["app"] not in apps) or looks_private(row["question"]):
+        if row["turn"] in done or (apps and row["app"] not in apps) or looks_private(row["question"]) \
+                or looks_private(row["answer"], yours=False):
+            continue
+        if (cv.lab.decision(turn_id=row["turn"]) or {}).get("slot") == "private":  # an earlier message was private
             continue
         out.append(dict(row))
         if len(out) >= limit:

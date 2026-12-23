@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any
 
 from crossvet import serpvet
 from crossvet.multi import other_vendor, read_json
+from crossvet.routing import looks_private
 
 if TYPE_CHECKING:
     from crossvet.core import Answer, Crossvet
@@ -263,7 +264,9 @@ def check_answer(cv: Crossvet, answer: Answer, *, judge: str = "", max_checks: i
         return []
     by_n = {s.n: s for s in g.sources}
     client = cv.serpvet()
-    checker = cv.config.resolve(judge) if judge else cheap_other_vendor(cv, answer.model)
+    private = not judge and cv.config.private_auto and (
+        (answer.decision or {}).get("slot") == "private" or bool(looks_private(answer.text, yours=False)))
+    checker = cv.config.resolve(judge) if judge else "" if private else cheap_other_vendor(cv, answer.model)
     pages: dict[int, str] = {}
     out: list[CheckedCitation] = []
     for sentence, nums in cited_sentences(answer.text):
@@ -280,7 +283,8 @@ def check_answer(cv: Crossvet, answer: Answer, *, judge: str = "", max_checks: i
                     out.append(row)
                     continue
             if not checker:
-                row.error = "no model from another vendor to judge the citation"
+                row.error = ("not checked: the answer is private, and the check would send it to another vendor" if private else
+                             "no model from another vendor to judge the citation")
                 out.append(row)
                 continue
             body = pages[n][:serpvet.PAGE_CHARS].replace("<<<", "‹‹‹").replace(">>>", "›››")

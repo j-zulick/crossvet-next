@@ -52,8 +52,8 @@ Each entry: the context, the decision, and what it costs.
 
 ## 10. Private requests never fall back to the cloud
 **Context.** A request with an API key, a card or ID number, or marked confidential should not reach a cloud vendor because a router picked one.
-**Decision.** With `auto`, such a request only goes to the `private` slot (a model on your machine), and is refused with an explanation when that slot is empty. The check is a pattern match, done before anything is sent. `private_auto = false` turns it off.
-**Cost.** Patterns miss some private text and flag some harmless text (a 16-digit order number). Naming a model yourself bypasses the check, as it should.
+**Decision.** With `auto`, such a request only goes to the `private` slot (a model on your machine), and is refused with an explanation when that slot is empty. The check is a pattern match, done before anything is sent. `private_auto = false` turns it off. Since 1.0.6 it covers every message that would be sent, tool calls and results included, web sources and the request's other fields, because a model gets the whole conversation each time. In text you did not type, a long number counts only when it is a card number (written like one, with issuer digits and a valid check digit), and in an app's own instructions the words "confidential" and "do not share" are ignored.
+**Cost.** Patterns miss some private text and flag some harmless text (a 16-digit order number you type). One private message keeps `auto` private for the rest of that conversation, and an agent that reads a file with the word "confidential" in it is refused when no `private` slot is set. The definitions of an agent's tools and answer format are not checked. Naming a model yourself bypasses the check, as it should.
 
 ## 11. Verdicts from models are read in code, and judges are blind
 **Context.** `challenge`, `replay` and the benchmark use a model's output to judge another's. A judge that can be talked into a verdict, or that knows which answer is whose, measures little.

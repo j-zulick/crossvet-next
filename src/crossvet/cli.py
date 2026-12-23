@@ -262,10 +262,10 @@ def cmd_chat(args: argparse.Namespace) -> int:
             if not messages or messages[-1]["role"] != "assistant":
                 print("nothing to ask again")
                 continue
-            messages.pop()
-            if len(words) > 1 and words[1].lower() == "stronger":
-                from crossvet import routing
+            from crossvet import routing
 
+            previous = messages.pop()
+            if len(words) > 1 and words[1].lower() == "stronger":
                 decision = cv.lab.decision(thread=thread)
                 retry_model = "crossvet/best" if (decision or {}).get("slot") == "strong" else \
                     f"crossvet/{routing.stronger(cv.config, decision)}"
@@ -281,6 +281,11 @@ def cmd_chat(args: argparse.Namespace) -> int:
                     else:
                         pieces.append(item)
                         print(item, end="", flush=True)
+            except routing.PrivateRequest as exc:
+                status.stopped(exc)
+                messages.append(previous)
+                print(f"\n{retry_model} did not answer: {exc}")
+                continue
             except Exception as exc:
                 status.stopped(exc)
                 raise
@@ -319,7 +324,7 @@ def _grounding_why(g) -> str:  # noqa: ANN001 - a serpvet.Grounding
 
 def _chat_answer(cv, model: str, messages: list, thread: str, grounding=None) -> bool:  # noqa: ANN001
     """Stream one answer in the terminal chat (with web sources when grounded); return whether it answered."""
-    from crossvet import serpvet
+    from crossvet import routing, serpvet
     from crossvet.core import Answer
 
     print(f"{model}> ", end="", flush=True)
@@ -341,7 +346,7 @@ def _chat_answer(cv, model: str, messages: list, thread: str, grounding=None) ->
     except KeyboardInterrupt:
         status.report("clear")
         raise
-    except (providers.ProviderError, RuntimeError) as exc:
+    except (providers.ProviderError, RuntimeError, routing.PrivateRequest) as exc:
         status.stopped(exc)
         messages.pop()
         print(f"\n{model} did not answer: {exc}\nPick another with /model NAME, or try again.")

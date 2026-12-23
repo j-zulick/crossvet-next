@@ -8,7 +8,8 @@ Every decision is made in code from the request alone (no model is asked) and is
 words: ``/why`` shows it, ``crossvet route TEXT`` shows it without calling anything. The rules:
 
 1. A request that looks private (a key, a card or ID number, "confidential", ``[private]``) only goes
-   to the ``private`` slot. With no private slot it is refused, never sent to a cloud model.
+   to the ``private`` slot. With no private slot it is refused, never sent to a cloud model. Every message
+   that would be sent is checked, not only the latest: a model gets the whole conversation each time.
 2. Images go to the ``vision`` slot; a request over ``[router] long_chars`` goes to ``long``.
 3. Otherwise ``classify.py`` names the kind of task and its difficulty; ``[routes]`` maps the kind
    to a slot; a hard task (difficulty 3) moves quick and balanced up to strong.
@@ -53,12 +54,20 @@ from crossvet.classify import Task, classify
 from crossvet.config import GOALS, SLOTS, Config, callable_now
 from crossvet.providers import text_of
 
+REQUEST = "(request)"  # the role private_in is given for what an agent's request holds beside its messages
 AUTO_NAMES = ("auto", "crossvet/auto")
 LADDER = ("quick", "balanced", "strong")
-_PRIVATE = re.compile(
-    r"\[private\]|\bconfidential\b|\bdo not share\b|\bsk-[A-Za-z0-9_-]{16,}|\bAKIA[0-9A-Z]{16}\b|-----BEGIN [A-Z ]*PRIVATE KEY|"
-    r"\b\d{3}-\d{2}-\d{4}\b|\b(?:\d[ -]?){15,16}\b",
-    re.IGNORECASE)
+_MARKS = (r"\[private\]|\bconfidential\b|\bdo not share\b|\bsk-[A-Za-z0-9_-]{16,}|\bAKIA[0-9A-Z]{16}\b|-----BEGIN [A-Z ]*PRIVATE KEY|"
+          r"\b\d{3}-\d{2}-\d{4}\b|")
+_PRIVATE = re.compile(_MARKS + r"\b(?:\d[ -]?){15,16}\b", re.IGNORECASE)
+_CARD = r"\b(?:\d{15,16}|\d{4}([ -])\d{4}\1\d{4}\1\d{4}|\d{4}([ -])\d{6}\2\d{5})\b"  # as cards are written: 4-4-4-4 or 4-6-5
+_PRIVATE_DATA = re.compile(_MARKS + _CARD, re.IGNORECASE)  # for text you did not type
+_PRIVATE_WORDS = ("confidential", "do not share")  # in an app's own instructions these are rules, not private text
+_CARD_START = re.compile(r"3[47]\d{13}|(?:[456]\d{3}|35[2-8]\d|2(?:22[1-9]|2[3-9]\d|[3-6]\d\d|7[01]\d|720))\d{12}")
+_NAME = re.compile(r"sk-[a-z_-]+")  # a style or package name (sk-fading-circle), not a key: keys have digits or capitals
+_EMBEDDED_IMAGE = re.compile(r"data:image/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]*")
+_ESCAPE = re.compile(r"\\(?:u([0-9a-fA-F]{4})|(.))")
+_CONTROL = {"n": "\n", "r": "\r", "t": "\t", "b": "\b", "f": "\f"}
 
 
 class PrivateRequest(ValueError):
@@ -125,13 +134,88 @@ def has_image(messages: list[dict[str, Any]]) -> bool:
     return False
 
 
-def looks_private(text: str) -> str:
-    """Return what made ``text`` look private, or "" when nothing did."""
-    match = _PRIVATE.search(text or "")
-    if not match:
-        return ""
-    found = match.group(0)
-    return found if found.lower() in ("[private]", "confidential", "do not share") else "something that looks like a key or ID number"
+def _is_card(digits: str) -> bool:
+    """Whether 15 or 16 digits are a payment card number: a card issuer's first digits and a valid check digit."""
+    if not _CARD_START.fullmatch(digits):
+        return False
+    doubled = [int(d) * (2 if i % 2 else 1) for i, d in enumerate(reversed(digits))]
+    return sum(d - 9 if d > 9 else d for d in doubled) % 10 == 0
+
+
+def looks_private(text: str, *, yours: bool = True, words: bool = True) -> str:
+    """Return what made ``text`` look private, or "" when nothing did.
+
+    ``yours=False`` is for text you did not type (tool results, answers, an app's instructions), which is full of
+    dates, ids and number columns: there a long number counts only when it is a card number. ``words=False`` ignores
+    "confidential" and "do not share".
+    """
+    text, start, pattern = text or "", 0, _PRIVATE if yours else _PRIVATE_DATA
+    while match := pattern.search(text, start):
+        found, start = match.group(0), match.start() + 1
+        if found.lower() in ("[private]", *_PRIVATE_WORDS):
+            if words or found.lower() == "[private]":
+                return found
+            continue
+        if not yours:
+            digits = re.sub(r"[ -]", "", found)
+            if digits.isdigit() and len(digits) > 9:
+                decimals = found.isdigit() and re.search(r"\d\.$", text[max(0, match.start() - 2):match.start()])
+                if decimals or not _is_card(digits):
+                    continue
+            elif _NAME.fullmatch(found):
+                start = match.end()
+                continue
+        return "something that looks like a key or ID number"
+    return ""
+
+
+def _readings(text: str) -> list[str]:
+    """Return a text as it is and, when it holds JSON escapes, as it reads without them (tool calls and results do)."""
+    readings = [text]
+    while "\\" in readings[-1] and len(readings) < 5:  # JSON inside JSON escapes twice
+        plain = _ESCAPE.sub(lambda m: chr(int(m[1], 16)) if m[1] else _CONTROL.get(m[2], m[2]), readings[-1])
+        if plain == readings[-1]:
+            break
+        readings.append(plain)
+    return readings
+
+
+def _texts(message: dict[str, Any]) -> list[str]:
+    """Return every piece of text in a message: field names, content, tool calls and any other field a vendor would be sent."""
+    found, todo, seen = [], [message], set()
+    if isinstance(message.get("content"), list):
+        found.append(text_of(message["content"]))  # its parts together, as some vendors are sent them
+    while todo:
+        value = todo.pop()
+        if isinstance(value, str):
+            found += _readings(value)
+        elif isinstance(value, (int, float)) and not isinstance(value, bool) and abs(value) < 10 ** 17:
+            found.append(str(value))
+        elif isinstance(value, dict) and id(value) not in seen:  # seen: a Python caller can build a circle
+            seen.add(id(value))
+            for key, item in value.items():
+                image = key in ("url", "image_url") and isinstance(item, str) and _EMBEDDED_IMAGE.fullmatch(item)
+                todo += [key] if image else [key, item]
+        elif isinstance(value, (list, tuple)) and id(value) not in seen:
+            seen.add(id(value))
+            todo += value
+    return found
+
+
+def private_in(messages: list[dict[str, Any]]) -> str:
+    """Return what makes a conversation look private, and where when it is not the latest user message ("" when nothing does)."""
+    latest = next((m for m in reversed(messages) if m.get("role") == "user"), None)
+    ordered = ([latest] if latest is not None else []) + [m for m in reversed(messages) if m is not latest]
+    for message in ordered:
+        role = str(message.get("role") or "")
+        rules = role in ("system", "developer", REQUEST)
+        found = looks_private(text_of(message.get("content"))) if role == "user" else ""
+        found = found or next(filter(None, (looks_private(t, yours=False, words=not rules) for t in _texts(message))), "")
+        if found:
+            where = ("in the request's other fields" if role == REQUEST else "in the system message" if rules else
+                     "in a tool result" if role in ("tool", "function") else "in an earlier message")
+            return found if message is latest else f"{found}, {where}"
+    return ""
 
 
 def _median_seconds(store: Any, model: str) -> float:
@@ -278,14 +362,17 @@ def decide(cfg: Config, messages: list[dict[str, Any]], name: str = "auto", *, o
 
 def by_rules(cfg: Config, messages: list[dict[str, Any]], name: str = "auto", *, pinned: dict[str, str] | None = None,
              store: Any = None, author: str = "", board: dict[str, Any] | None = None, trusted: bool = True,
-             rng: random.Random | None = None) -> Decision:
-    """Choose the model for a request that named ``auto``, a slot or a goal, by Crossvet's rules alone."""
+             rng: random.Random | None = None, sent: list[dict[str, Any]] | None = None) -> Decision:
+    """Choose the model for a request that named ``auto``, a slot or a goal, by Crossvet's rules alone.
+
+    ``sent`` is what will be sent when that is more than ``messages`` (web sources, other fields); it is checked for private text.
+    """
     low = (name or "auto").strip().lower()
     forced = low.split("/", 1)[1] if low.startswith("crossvet/") else ""
     goal = forced if forced in GOALS else cfg.goal
     text = next((text_of(m.get("content")) for m in reversed(messages) if m.get("role") == "user"), "")
     task: Task = classify(text)
-    private = looks_private(text) if cfg.private_auto else ""
+    private = private_in(messages if sent is None else sent) if cfg.private_auto else ""
     if forced == "private" or private:
         slot, why = "private", (f"it looks private ({private})" if private else "you asked for the private slot")
     elif forced in SLOTS:
@@ -319,7 +406,9 @@ def by_rules(cfg: Config, messages: list[dict[str, Any]], name: str = "auto", *,
         if not ladder:
             raise PrivateRequest(f"this request {why[3:] if why.startswith('it ') else why}, and no private model is set, so "
                                  "it was not sent anywhere. Add [slots] private = [\"ollama:...\"] (a model on this "
-                                 "computer), remove the private details, or name a model yourself.")
+                                 "computer), remove the private details, or name a model yourself."
+                                 + (" The whole conversation is sent each time, so a new conversation leaves that message behind."
+                                    if private.endswith("in an earlier message") or private.endswith("in a tool result") else ""))
     else:
         if slot in LADDER:
             for higher in LADDER[LADDER.index(slot) + 1:]:
