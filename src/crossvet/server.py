@@ -147,7 +147,7 @@ def retry(cv: Crossvet, messages: list[dict[str, Any]], requested: str, thread: 
         name = "crossvet/best" if (decision or {}).get("slot") == "strong" else f"crossvet/{slot}"
     else:
         name = chosen_model(messages[:-1], requested)
-    answer = cv.ask(name, earlier, thread=thread, app="retry")
+    answer = cv.ask(name, earlier, thread=thread, app="retry", earlier=cv.private_answer(messages, thread))
     return f"{answer.text}\n\n[crossvet: {answer.footer()}]"
 
 
@@ -313,7 +313,7 @@ def create_app(cv: Crossvet | None = None, token: str | None = None):
                 except serpvet.SerpVetError as exc:
                     return error(502, f"web sources ({WEB_SUFFIX}): {exc}", "serpvet_error")
             else:
-                grounding = await run_in_threadpool(cv.auto_grounding, sent)
+                grounding = await run_in_threadpool(cv.auto_grounding, sent, thread, model_name)
             if grounding is not None and wants_relay(body):  # an agent's request: the sources go in as a system message
                 from crossvet import serpvet
 

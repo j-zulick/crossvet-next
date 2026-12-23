@@ -20,7 +20,7 @@ Check it: `crossvet doctor` prints one line such as `serpvet: ok 0.31.0 at https
 | Setting | Default | Meaning |
 |---|---|---|
 | `url` | `""` | SerpVet's address; `""` means `SERPVET_URL` |
-| `auto_fresh` | `false` | Ground a request automatically when Crossvet classifies it as `fresh` (it asks about something current), unless the conversation looks private or the terminal chat is being kept on the `private` slot |
+| `auto_fresh` | `false` | Ground a request automatically when Crossvet classifies it as `fresh` (it asks about something current), unless the conversation looks private or holds an answer to a private request |
 | `sources` | `"open"` | `open` = the open engines only (Brave, Bing, DuckDuckGo...), so no Google budget is spent; `both` = Google next to them; `google` = Google only. `both` and `google` spend SerpVet's shared Google budget (a few searches an hour), so keep `open` and ask for Google per question: `crossvet ask --web --sources both`, or `sources` in the MCP tool `web_search`. SerpVet's `search` takes only these three values; its `engines: "free"` includes Google |
 | `max_results` | `5` | How many sources go into a grounded prompt (1-10) |
 

@@ -10,12 +10,14 @@ Off until you turn it on (``[score] enabled = true``), because answers go to a s
 The judge is a model from another vendor than the answer it scores, scoring 1 to 5 against a rubric
 for the kind of task. Its reply is JSON read in code; anything else counts as no score. The judge's
 own spend has a daily cap (``[score] max_usd_per_day``). Requests that look private are never sent
-to a judge or a shadow model, and only the apps you list are scored (``[score] apps``; empty = all).
+to a judge or a shadow model, nor are answers logged before 1.0.7, which did not note whether
+the whole request looked private, and only the apps you list are scored (``[score] apps``; empty = all).
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import time
 from collections import defaultdict
@@ -81,22 +83,31 @@ def judge(cv: Crossvet, judge_name: str, question: str, answer: str, kind: str) 
     return {"score": score, "correct": bool(data.get("correct")), "why": str(data.get("why", ""))[:400]}, reply.cost or 0.0
 
 
+def _may_share(cv: Crossvet, turn: int, app: str, model: str, question: str, answer: str, meta: str) -> bool:
+    """Whether an answer and its question may go to a second vendor: from a listed app, and nothing private in either.
+
+    A turn logged before 1.0.7 does not say whether the rest of its request looked private, so it is not shared.
+    """
+    if cv.config.score_apps and app not in cv.config.score_apps:
+        return False
+    if json.loads(meta or "{}").get("private", "not known") or private_in([{"role": "user", "content": question}]) \
+            or looks_private(answer, yours=False):
+        return False
+    return not (cv.config.private_auto and model in cv.config.slot_models("private")) \
+        and (cv.lab.decision(turn_id=turn) or {}).get("slot") != "private"
+
+
 def candidates(cv: Crossvet, limit: int, since: float = 0.0) -> list[dict[str, Any]]:
     """Return recent answers that may be judged: from the listed apps, not private, not judged yet, newest first."""
-    apps = cv.config.score_apps
     rows = cv.store.db.execute(
-        "SELECT a.id turn, a.model, a.author app, a.content answer, q.content question FROM turns a JOIN turns q ON "
+        "SELECT a.id turn, a.model, a.author app, a.content answer, a.meta, q.content question FROM turns a JOIN turns q ON "
         "q.thread = a.thread AND q.id = a.id - 1 AND q.role = 'user' WHERE a.role = 'assistant' AND a.model != '' "
         "AND a.content != '' AND a.ts >= ? AND a.author NOT IN ('judge', 'shadow', 'bench', 'review', 'challenge', 'replay') "
         "ORDER BY a.id DESC LIMIT ?", (since, limit * 20)).fetchall()
     done = {r["turn_id"] for r in cv.lab.db.execute("SELECT turn_id FROM scores WHERE shadow_of IS NULL").fetchall()}
     out = []
     for row in rows:
-        if row["turn"] in done or (apps and row["app"] not in apps) or private_in([{"role": "user", "content": row["question"]}]) \
-                or looks_private(row["answer"], yours=False):
-            continue
-        if (cv.config.private_auto and row["model"] in cv.config.slot_models("private")) \
-                or (cv.lab.decision(turn_id=row["turn"]) or {}).get("slot") == "private":  # an earlier message was private
+        if row["turn"] in done or not _may_share(cv, row["turn"], row["app"], row["model"], row["question"], row["answer"], row["meta"]):
             continue
         out.append(dict(row))
         if len(out) >= limit:
@@ -171,17 +182,26 @@ def shadow(cv: Crossvet, limit: int = 10) -> str:
                              "(SELECT 1 FROM scores x WHERE x.shadow_of = s.turn_id) ORDER BY s.id DESC LIMIT ?",
                              (limit * 10,)).fetchall()
     done = good_enough = 0
+    note = ""
     for row in rows:
         if not sampled(row["turn_id"], cv.config.score_shadow_sample, salt="shadow") or _cap_left(cv) <= 0:
             continue
-        question = cv.store.db.execute("SELECT content FROM turns WHERE id = ?", (row["turn_id"] - 1,)).fetchone()
+        turn = cv.store.db.execute("SELECT a.author, a.content, a.meta, q.content question FROM turns a JOIN turns q ON q.id = a.id - 1 "
+                                   "WHERE a.id = ?", (row["turn_id"],)).fetchone()
         cheap = shadow_model(cv, row["model"])
-        if question is None or not cheap:
+        if turn is None or not cheap:
             continue
+        if not _may_share(cv, row["turn_id"], turn["author"], row["model"], turn["question"], turn["content"], turn["meta"]):
+            continue  # judged by an earlier version or under other settings
+        if cv.config.private_auto and cheap in cv.config.slot_models("private"):
+            note = f" {cheap} is in the private slot, so its answers are not judged: set [score] shadow_model to another model."
+            break
         try:
-            answer = cv.ask(cheap, [{"role": "user", "content": question[0]}], app="shadow")
+            answer = cv.ask(cheap, [{"role": "user", "content": turn["question"]}], app="shadow")
+            if looks_private(answer.text, yours=False):
+                continue
             name = judge_model(cv, cheap)
-            verdict, cost = judge(cv, name, question[0], answer.text, row["kind"])
+            verdict, cost = judge(cv, name, turn["question"], answer.text, row["kind"])
         except (ProviderError, RuntimeError):
             continue
         if verdict is None:
@@ -192,7 +212,7 @@ def shadow(cv: Crossvet, limit: int = 10) -> str:
         good_enough += verdict["score"] >= row["score"]
         if done >= limit:
             break
-    return f"{done} shadow answer(s) judged; the cheaper model did as well as the original on {good_enough}."
+    return f"{done} shadow answer(s) judged; the cheaper model did as well as the original on {good_enough}.{note}"
 
 
 def calibration(cv: Crossvet) -> dict[str, Any]:
