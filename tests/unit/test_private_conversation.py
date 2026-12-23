@@ -186,7 +186,8 @@ def test_the_citation_check_keeps_a_private_answer_from_another_vendor(make, fak
 
 
 @pytest.mark.parametrize("model,text,why", [("ollama:gemma3", "Prices fell.", "the answer is private"),
-                                            ("sonnet", f"Prices fell. Key: {KEY}", "the page is private")])
+                                            ("sonnet", f"Prices fell. Key: {KEY}", "the page is private"),
+                                            ("sonnet", json.dumps({"env": f"Prices fell.\n{KEY}"}), "the page is private")])
 def test_the_citation_check_sends_nothing_private_when_you_name_the_model_that_answers(make, fake, monkeypatch, model, text, why):
     monkeypatch.setenv("SERPVET_URL", "https://serpvet.example")
     monkeypatch.setenv("SERPVET_TOKEN", "t" * 20)

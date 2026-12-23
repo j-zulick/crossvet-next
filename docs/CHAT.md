@@ -207,7 +207,7 @@ apps = ["terminal", "mcp"]   # only these apps; empty = all
 - `crossvet score calibrate` compares the judge with your `/good` and `/bad` on the same answers: agreement and bias, overall and per kind of task. With at least 10 pairs and under 70% agreement, the judge is flagged and its scores are not used for routing.
 - `crossvet leaderboard [--days 30]` (or the MCP tool `leaderboard`): per kind of task, each model's mean score, a cautious score (the mean minus one standard error, so a model with few scores ranks lower), and the cost per answer. `crossvet sync` sends judge scores to Langfuse as `judge_score`.
 
-Requests that look private are never judged or shadowed, nor are answers that look private or that the `private` slot gave.
+Requests that look private are never judged or shadowed, nor are answers that look private or that the `private` slot or a model in it gave.
 
 ## Routing from scores
 

@@ -11,13 +11,13 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 - With `[serpvet] auto_fresh` on, nothing from a conversation that looks private is searched for on the web automatically.
 - The automatic citation check no longer sends another vendor a page that holds a key or a card or ID number, an answer that looks private, or an answer from the `private` slot or a model in it. It says the citation was not checked.
 - The terminal chat stays on the `private` slot once that slot has answered, until `/new`; a model you name still answers.
-- With `[score] enabled`, an answer that looks private, or that came from the `private` slot, is never sent to the judge.
+- With `[score] enabled`, an answer that looks private, or that came from the `private` slot or a model in it, is never sent to the judge.
 
 ### Fixed
 - In the terminal chat, a refused private request no longer ends the chat, also after `/retry`.
 
 ### Docs
-- Counts brought up to date: 529 offline tests.
+- Counts brought up to date: 530 offline tests.
 
 ## [1.0.5] - 2026-12-23
 

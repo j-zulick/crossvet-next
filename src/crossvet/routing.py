@@ -142,6 +142,17 @@ def _is_card(digits: str) -> bool:
     return sum(d - 9 if d > 9 else d for d in doubled) % 10 == 0
 
 
+def _readings(text: str) -> list[str]:
+    """Return a text as it is and, when it holds JSON escapes, as it reads without them (tool calls and results do)."""
+    readings = [text]
+    while "\\" in readings[-1] and len(readings) < 5:  # JSON inside JSON escapes twice
+        plain = _ESCAPE.sub(lambda m: chr(int(m[1], 16)) if m[1] else _CONTROL.get(m[2], m[2]), readings[-1])
+        if plain == readings[-1]:
+            break
+        readings.append(plain)
+    return readings
+
+
 def looks_private(text: str, *, yours: bool = True, words: bool = True) -> str:
     """Return what made ``text`` look private, or "" when nothing did.
 
@@ -149,7 +160,13 @@ def looks_private(text: str, *, yours: bool = True, words: bool = True) -> str:
     dates, ids and number columns: there a long number counts only when it is a card number. ``words=False`` ignores
     "confidential" and "do not share".
     """
-    text, start, pattern = text or "", 0, _PRIVATE if yours else _PRIVATE_DATA
+    if yours:
+        return _find(text or "", _PRIVATE, yours, words)
+    return next(filter(None, (_find(reading, _PRIVATE_DATA, yours, words) for reading in _readings(text or ""))), "")
+
+
+def _find(text: str, pattern: re.Pattern[str], yours: bool, words: bool) -> str:
+    start = 0
     while match := pattern.search(text, start):
         found, start = match.group(0), match.start() + 1
         if found.lower() in ("[private]", *_PRIVATE_WORDS):
@@ -169,17 +186,6 @@ def looks_private(text: str, *, yours: bool = True, words: bool = True) -> str:
     return ""
 
 
-def _readings(text: str) -> list[str]:
-    """Return a text as it is and, when it holds JSON escapes, as it reads without them (tool calls and results do)."""
-    readings = [text]
-    while "\\" in readings[-1] and len(readings) < 5:  # JSON inside JSON escapes twice
-        plain = _ESCAPE.sub(lambda m: chr(int(m[1], 16)) if m[1] else _CONTROL.get(m[2], m[2]), readings[-1])
-        if plain == readings[-1]:
-            break
-        readings.append(plain)
-    return readings
-
-
 def _texts(message: dict[str, Any]) -> list[str]:
     """Return every piece of text in a message: field names, content, tool calls and any other field a vendor would be sent."""
     found, todo, seen = [], [message], set()
@@ -188,7 +194,7 @@ def _texts(message: dict[str, Any]) -> list[str]:
     while todo:
         value = todo.pop()
         if isinstance(value, str):
-            found += _readings(value)
+            found.append(value)
         elif isinstance(value, (int, float)) and not isinstance(value, bool) and abs(value) < 10 ** 17:
             found.append(str(value))
         elif isinstance(value, dict) and id(value) not in seen:  # seen: a Python caller can build a circle
