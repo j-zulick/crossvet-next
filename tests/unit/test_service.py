@@ -34,10 +34,12 @@ def test_linux_units_escape_what_systemd_expands(monkeypatch):
     monkeypatch.setattr(service, "binary", lambda: "/usr/bin/crossvet")
     files = {p.name: text for p, text in service.units(8787, weekly=True).items()}
     assert 'ExecStart=/bin/sh -c "exec /usr/bin/crossvet serve --host 127.0.0.1 --port 8787"' in files["crossvet.service"]
+    assert "\nWorkingDirectory=~\nRestart=on-failure\n" in files["crossvet.service"]  # a path here cannot be quoted
     assert "$$(date +%%F)" in files["crossvet-weekly.service"] and "OnCalendar=Mon" in files["crossvet-weekly.timer"]
 
 
-ODD_NAMES = ["plain", "with space", "it's", 'say "hi"', "back\\slash", "100%done", "a $HOME b", "semi;colon", "caf\u00e9"]
+ODD_NAMES = ["plain", "with space", "it's", 'say "hi"', "back\\slash", "100%done", "a $HOME b", "semi;colon", "caf\u00e9",
+             "ends in a space ", "ends in a backslash\\"]
 
 
 @pytest.fixture(params=ODD_NAMES)

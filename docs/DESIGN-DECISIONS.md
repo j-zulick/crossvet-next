@@ -104,3 +104,8 @@ Each entry: the context, the decision, and what it costs.
 **Context.** An evaluator without keys, or without two vendors' keys, can't see the handoff, and a screenshot proves nothing. A mock that skips Crossvet's own code would show nothing either.
 **Decision.** `crossvet demo` replaces only the vendor call. The answers and token counts are copied from a published live run and labeled as a recording on the first line. The thread, prices, `/cost` and the per-call cap are Crossvet's own code, and the recorded models check what they are sent, so the demo fails if the second model doesn't get the first answer or the cap doesn't stop a call. It uses an in-memory log and makes no network call.
 **Cost.** The recording shows one past run; it says nothing about today's models. The answers come from the printed output, not the raw API bytes, so provider parsing isn't exercised (the unit tests' recorded replies cover that).
+
+## 21. On Linux, a shell starts the login service
+**Context.** systemd refuses a program whose path has quotes or a backslash in it, and expands `%` and `$` in the line that starts it, so the server did not start from some folders.
+**Decision.** The units run `/bin/sh -c "..."` with the paths quoted for the shell first and the whole line escaped for systemd after that. The server's line is `exec crossvet serve ...`, so the shell is replaced and systemd watches, restarts and stops Crossvet itself. `WorkingDirectory=~` names the home folder without writing its path.
+**Cost.** The unit file is harder to read than a plain command, and the tests need folders with awkward names to keep both layers of quoting right.

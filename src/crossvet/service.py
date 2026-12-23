@@ -10,7 +10,8 @@ units to ``~/.config/systemd/user``. ``--weekly`` adds a Monday job that runs ``
 ``crossvet tune auto`` and ``crossvet report --week --json`` (each changes nothing that its own
 settings don't allow) and keeps the report in ``~/.local/share/crossvet/weekly/``. ``--no-load``
 writes the files without starting anything. The service listens on 127.0.0.1 only; keys come from
-``~/.config/crossvet/.env`` as usual. Commands run without a shell.
+``~/.config/crossvet/.env`` as usual. ``launchctl`` and
+``systemctl`` are run without a shell; the weekly job, and the server on Linux, are started by one (``/bin/sh -c``).
 """
 
 from __future__ import annotations
@@ -86,7 +87,7 @@ def units(port: int, weekly: bool) -> dict[Path, str]:
     files = {folder / "crossvet.service": (
         "[Unit]\nDescription=Crossvet: one chat, any model (OpenAI-compatible server on 127.0.0.1)\n\n"
         f"[Service]\nExecStart={systemd_shell('exec ' + shlex.join(serve))}\n"
-        f"WorkingDirectory={str(home).replace('%', '%%')}\nRestart=on-failure\n\n"
+        f"WorkingDirectory=~\nRestart=on-failure\n\n"
         "[Install]\nWantedBy=default.target\n")}
     if weekly:
         files[folder / "crossvet-weekly.service"] = ("[Unit]\nDescription=Crossvet weekly: score, tune, report\n\n[Service]\nType=oneshot\n"

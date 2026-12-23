@@ -4,6 +4,12 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+### Fixed
+- On Linux, the server that `crossvet service install` sets up starts when the home folder's name ends in a space or a backslash. 1.0.4 fixed the other awkward names, but not these two.
+
+### Docs
+- Counts brought up to date: 470 offline tests.
+
 ## [1.0.4] - 2026-12-23
 
 ### Fixed
