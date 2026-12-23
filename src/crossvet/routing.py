@@ -368,17 +368,19 @@ def decide(cfg: Config, messages: list[dict[str, Any]], name: str = "auto", *, o
 
 def by_rules(cfg: Config, messages: list[dict[str, Any]], name: str = "auto", *, pinned: dict[str, str] | None = None,
              store: Any = None, author: str = "", board: dict[str, Any] | None = None, trusted: bool = True,
-             rng: random.Random | None = None, sent: list[dict[str, Any]] | None = None) -> Decision:
+             rng: random.Random | None = None, sent: list[dict[str, Any]] | None = None,
+             earlier: str = "") -> Decision:
     """Choose the model for a request that named ``auto``, a slot or a goal, by Crossvet's rules alone.
 
     ``sent`` is what will be sent when that is more than ``messages`` (web sources, other fields); it is checked for private text.
+    ``earlier`` says why the request is private when its text does not show it (an answer to a private request).
     """
     low = (name or "auto").strip().lower()
     forced = low.split("/", 1)[1] if low.startswith("crossvet/") else ""
     goal = forced if forced in GOALS else cfg.goal
     text = next((text_of(m.get("content")) for m in reversed(messages) if m.get("role") == "user"), "")
     task: Task = classify(text)
-    private = private_in(messages if sent is None else sent) if cfg.private_auto else ""
+    private = (private_in(messages if sent is None else sent) or earlier) if cfg.private_auto else ""
     if forced == "private" or private:
         slot, why = "private", (f"it looks private ({private})" if private else "you asked for the private slot")
     elif forced in SLOTS:

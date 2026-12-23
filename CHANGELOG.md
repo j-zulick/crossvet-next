@@ -4,6 +4,19 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [1.0.7] - 2026-12-23
+
+### Security
+- Each answer's record now says whether anything in its request looked private: an earlier message, a tool result, a web page, another field. With `[score] enabled`, such an answer and its question are never sent to the judge or to a shadow model, whichever model gave the answer, and the automatic citation check skips it. 1.0.6 checked only the last question, its answer and the slot.
+- Shadow answers check a question again before they send it, so one that an earlier version judged is not passed on when it is private. A shadow answer that looks private, or that comes from a model in the `private` slot, is not judged.
+- With `auto`, an answer to a private request keeps the conversation private while that answer is in what is sent, also after its private source (a web page, an old message) no longer is. 1.0.6 did this in the terminal chat, and only for answers from the `private` slot; now the server does it too, for any model's answer.
+
+### Changed
+- Answers logged before 1.0.7 have no such record, so they are no longer judged or shadowed. Scores they already have still count.
+
+### Docs
+- Counts brought up to date: 535 offline tests.
+
 ## [1.0.6] - 2026-12-23
 
 ### Security

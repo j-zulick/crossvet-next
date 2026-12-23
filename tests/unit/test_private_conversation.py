@@ -186,8 +186,8 @@ def test_the_citation_check_keeps_a_private_answer_from_another_vendor(make, fak
 
 
 @pytest.mark.parametrize("model,text,why", [("ollama:gemma3", "Prices fell.", "the answer is private"),
-                                            ("sonnet", f"Prices fell. Key: {KEY}", "the page is private"),
-                                            ("sonnet", json.dumps({"env": f"Prices fell.\n{KEY}"}), "the page is private")])
+                                            ("sonnet", f"Prices fell. Key: {KEY}", "the answer is private"),
+                                            ("sonnet", json.dumps({"env": f"Prices fell.\n{KEY}"}), "the answer is private")])
 def test_the_citation_check_sends_nothing_private_when_you_name_the_model_that_answers(make, fake, monkeypatch, model, text, why):
     monkeypatch.setenv("SERPVET_URL", "https://serpvet.example")
     monkeypatch.setenv("SERPVET_TOKEN", "t" * 20)
@@ -242,11 +242,14 @@ def test_the_terminal_chat_stays_private_after_the_private_text_is_no_longer_sen
 
 
 def test_a_private_slot_you_choose_still_searches_by_itself_for_a_first_question(make, fake, monkeypatch):
-    cv, searched = make(slots=LOCAL), []
-    monkeypatch.setattr(cv, "auto_grounding", lambda m: searched.append(m[-1]["content"]))
+    monkeypatch.setenv("SERPVET_URL", "https://serpvet.example")
+    monkeypatch.setenv("SERPVET_TOKEN", "t" * 20)
+    cv, searched = make(slots=LOCAL, serpvet={"auto_fresh": True}), []
+    monkeypatch.setattr(cv, "ground", lambda query: searched.append(query) or page("Prices fell."))
     fake.on("ollama:gemma3", "Fine.")
-    chat(monkeypatch, cv, "/model crossvet/private", "One?", "Two?", "/model auto", "Three?")
-    assert searched == ["One?", "Two?"]
+    asked = [f"What are today's used {kind} prices in Sarasota?" for kind in ("truck", "van", "boat", "bike")]
+    chat(monkeypatch, cv, "/model crossvet/private", *asked[:3], "/model auto", asked[3])
+    assert searched == asked[:3]
 
 
 @pytest.mark.parametrize("retry", ["/retry", "/retry stronger"])
@@ -259,3 +262,60 @@ def test_a_refused_retry_keeps_the_chat_and_its_last_answer(make, fake, monkeypa
     assert cli.main(["chat", "-m", "sonnet"]) == 0
     assert "was not sent anywhere" in capsys.readouterr().out
     assert [m["role"] for m in fake.calls[-1][1]] == ["user", "assistant", "user"]
+
+
+def test_a_question_judged_by_an_earlier_version_is_not_shadowed_when_it_is_private(make, fake):
+    cv = make(slots=LOCAL, score={"enabled": True, "sample": 1.0, "shadow": True, "shadow_sample": 1.0})
+    fake.on("anthropic:claude-opus-5-5", "Fine.")
+    private = [[{"role": "user", "content": json.dumps({"env": f"A=1\n{KEY}"})}], [*EARLIER["an earlier question"][0], NEXT]]
+    for messages in private:
+        cv.lab.add_score(cv.ask("anthropic:claude-opus-5-5", messages).turn_id, "anthropic:claude-opus-5-5", "general", "j", 4, True, "", 0.0)
+    cv.store.add_turn("old", "terminal", "user", "Name one truck.")
+    old = cv.store.add_turn("old", "terminal", "assistant", "Tacoma.", model="anthropic:claude-opus-5-5")
+    cv.lab.add_score(old, "anthropic:claude-opus-5-5", "general", "j", 4, True, "", 0.0)
+    calls = len(fake.calls)
+    assert score.shadow(cv).startswith("0 shadow") and score.candidates(cv, 10) == [] and len(fake.calls) == calls
+    ordinary = cv.ask("anthropic:claude-opus-5-5", [NEXT])
+    cv.lab.add_score(ordinary.turn_id, ordinary.model, "general", "j", 4, True, "", 0.0)
+    fake.on("openai:gpt-6-luna", f"Use {CARD}.")
+    assert score.shadow(cv).startswith("0 shadow") and len(fake.calls) == calls + 2  # asked, but its answer is not judged
+
+
+def test_a_shadow_model_in_the_private_slot_is_not_judged(make, fake):
+    cv = make(slots=LOCAL, score={"enabled": True, "shadow": True, "shadow_sample": 1.0, "shadow_model": "ollama:gemma3"})
+    answer = cv.ask("anthropic:claude-opus-5-5", [NEXT])
+    cv.lab.add_score(answer.turn_id, answer.model, "general", "j", 4, True, "", 0.0)
+    assert "is in the private slot" in score.shadow(cv) and len(fake.calls) == 1
+
+
+def test_an_answer_is_not_judged_when_the_rest_of_its_request_was_private(make, fake):
+    cv = make(slots=SLOTS, score={"enabled": True, "sample": 1.0})
+    fake.on("anthropic:claude-sonnet-5-5", "Offer less.")
+    cv.ask("sonnet", [*EARLIER["an earlier question in parts"][0], {"role": "user", "content": "What next?"}])
+    cv.ask("sonnet", [NEXT], grounding=page(f"The deploy key is {KEY}."))
+    body = {"messages": [*EARLIER["a tool result"][0], NEXT], "tools": [{"type": "function", "function": {"name": "save"}}]}
+    cv.relay("sonnet", body)
+    list(cv.relay_stream("sonnet", body))
+    assert score.candidates(cv, 10) == []
+
+
+@pytest.mark.parametrize("tools", [False, True])
+def test_the_server_recognizes_an_answer_whose_private_source_is_no_longer_sent(make, fake, monkeypatch, tools):
+    monkeypatch.setenv("SERPVET_URL", "https://serpvet.example")
+    monkeypatch.setenv("SERPVET_TOKEN", "t" * 20)
+    cv = make(slots=SLOTS)
+    monkeypatch.setattr(cv, "ground", lambda **k: page(f"The deploy key is {KEY}. Launch on 3 March."))
+    fake.on("anthropic:claude-sonnet-5-5", "The launch is on 3 March.")
+    client = TestClient(server.create_app(cv, token=""))
+    first = {"role": "user", "content": "When is the launch?"}
+    assert client.post("/v1/chat/completions", json={"model": "sonnet:web", "messages": [first]}).status_code == 200
+    calls = len(fake.calls)
+    then = {"messages": [first, {"role": "assistant", "content": "The launch is on 3 March."}, NEXT]}
+    if tools:
+        then["tools"] = [{"type": "function", "function": {"name": "save", "parameters": {}}}]
+    for stream in (False, True):
+        reply = client.post("/v1/chat/completions", json={"model": "auto", "stream": stream, **then})
+        assert reply.status_code == 400 and "an answer to a private request" in reply.json()["error"]["message"]
+    assert len(fake.calls) == calls and fake.relayed == []
+    ok = client.post("/v1/chat/completions", json={"model": "auto", "messages": [NEXT]})
+    assert ok.status_code == 200

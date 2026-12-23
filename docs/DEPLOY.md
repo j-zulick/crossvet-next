@@ -24,7 +24,7 @@ Upgrading the tool does not restart a service that is already running, so compar
 
 ```bash
 crossvet --version          # the version that is installed
-crossvet service status     # the version that is answering: "server: answering on 127.0.0.1:8787 (Crossvet 1.0.6)"
+crossvet service status     # the version that is answering: "server: answering on 127.0.0.1:8787 (Crossvet 1.0.7)"
 ```
 
 If the service still answers with the old version, reinstall it so that it starts again, then check once more:
@@ -57,7 +57,7 @@ CI builds the image on every pull request and checks it with [`tests/container/s
 ### After an upgrade: which version is the container running?
 
 ```bash
-curl -s http://127.0.0.1:8787/health     # {"status":"ok","version":"1.0.6"}; no token needed
+curl -s http://127.0.0.1:8787/health     # {"status":"ok","version":"1.0.7"}; no token needed
 docker compose exec crossvet crossvet --version
 ```
 
