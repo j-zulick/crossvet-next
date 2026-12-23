@@ -77,10 +77,10 @@ To keep the server running, `crossvet service install` starts it at login (launc
 
 Two things come from open-source projects instead of being rebuilt here: a desktop app, and a second way to rank models. Both projects are kept as forks on this account:
 
-- **[T3 Code](https://github.com/pingdotgg/t3code), a desktop app for coding agents** ([fork](https://github.com/j-zulick/t3code)). T3 Code starts `crossvet mcp` from its settings, so you use Crossvet's tools inside it. One settings entry is all it takes, in the official app too: [set it up](integrations/t3/README.md).
-- **[BlockRun's router-core](https://github.com/BlockRunAI/router-core), a model router** ([fork](https://github.com/j-zulick/router-core)). Turn it on, and it may reorder the models Crossvet's own rules chose for `auto`; it can't add one. It runs on your computer with no key and no charge, and is off by default: [turn it on](docs/BLOCKRUN.md).
+- **[T3 Code](https://github.com/pingdotgg/t3code), a desktop app for coding agents** ([unofficial fork](https://github.com/j-zulick/t3code)). T3 Code starts `crossvet mcp` from its settings, so you use Crossvet's tools inside it. One settings entry is all it takes, in the official app too: [set it up](integrations/t3/README.md).
+- **[BlockRun's router-core](https://github.com/BlockRunAI/router-core), a model router** ([fork](https://github.com/j-zulick/router-core)). Turn it on, and it may reorder the models Crossvet's own rules chose for `auto`; it can't add one. Crossvet accepts only one pinned build of it, which runs on your computer with no key and no charge, and is off by default: [turn it on](docs/BLOCKRUN.md).
 
-See both work, with no key and no model call. You need git, [uv](https://docs.astral.sh/uv/) and Node 20.19 or later:
+See router-core rank models, and Crossvet started the way T3 Code starts it, with no key and no model call. You need git, [uv](https://docs.astral.sh/uv/) and Node 20.19 or later:
 
 ```bash
 git clone https://github.com/j-zulick/crossvet-next.git && cd crossvet-next

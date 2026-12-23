@@ -7,7 +7,7 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 ## [1.0.3] - 2026-12-23
 
 ### Fixed
-- On Linux, the job that `crossvet service install --weekly` adds now runs. systemd refused its file because the `%` in `date +%F` was not escaped, while the install said "ok", so no weekly report was ever written. If you installed it with 1.0.2 or earlier, run `crossvet service install --weekly` again after upgrading. macOS was not affected.
+- On Linux, the job that `crossvet service install --weekly` adds now runs. systemd refused its file because the `%` in `date +%F` was not escaped, while the install said "ok", so no weekly report was ever written. If you installed it with 1.0.2 or earlier, run `crossvet service install --weekly` again after upgrading, with the same `--port` if you set one. macOS was not affected.
 - `crossvet restore --help` says that a restore replaces notes, ratings and the other lab records as well as turns.
 
 ### Added

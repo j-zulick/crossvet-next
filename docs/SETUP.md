@@ -40,7 +40,7 @@ uv tool install --force "git+https://github.com/j-zulick/crossvet-next@v1.0.2"
 crossvet --version
 ```
 
-Expect 1.0.2. Settings and history files are the same. On Linux, 1.0.2 writes a weekly job that systemd refuses to run; nothing else is lost. The [1.0.2 release](https://github.com/j-zulick/crossvet-next/releases/tag/v1.0.2) also has its wheel, for the [release-wheel steps](#install-the-release-wheel) above. To return, install `@v1.0.3` the same way.
+Expect 1.0.2. Settings and history files are the same. On Linux, 1.0.2 writes a weekly job that systemd refuses to run. No data is lost. The [1.0.2 release](https://github.com/j-zulick/crossvet-next/releases/tag/v1.0.2) also has its wheel, for the [release-wheel steps](#install-the-release-wheel) above. To return, install `@v1.0.3` the same way.
 
 Going back further, to 1.0.1, brings back two ways to lose data: `crossvet restore` can replace notes and ratings without asking when the log has no turns, and the container can keep its history outside the volume. Before going back to a 1.0.1 container, set `CROSSVET_DB=/data/chat.db` in `.env`, so it keeps using the volume.
 
