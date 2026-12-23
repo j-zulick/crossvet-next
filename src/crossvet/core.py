@@ -421,7 +421,7 @@ class Crossvet:
                                                   max_results=self.config.serpvet_max_results))
 
     def auto_grounding(self, messages: list[dict[str, Any]]) -> Any:
-        """With ``[serpvet] auto_fresh`` on and SerpVet set up, ground a request classified ``fresh``; else None.
+        """With ``[serpvet] auto_fresh`` on and SerpVet set up, ground a request classified ``fresh`` that does not look private; else None.
 
         A SerpVet failure is not fatal: the request is answered without sources and the reason is kept.
         """
@@ -430,8 +430,8 @@ class Crossvet:
         if not self.config.serpvet_auto_fresh or not serpvet.configured(self.config):
             return None
         text = last_user_text(messages)
-        if classify.classify(text).kind != "fresh":
-            return None
+        if classify.classify(text).kind != "fresh" or (self.config.private_auto and routing.looks_private(text)):
+            return None  # a private question is not put into a web search nobody asked for
         try:
             g = self.ground(query=text[:300])
         except serpvet.SerpVetError as exc:

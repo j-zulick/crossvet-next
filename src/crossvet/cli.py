@@ -319,7 +319,7 @@ def _grounding_why(g) -> str:  # noqa: ANN001 - a serpvet.Grounding
 
 def _chat_answer(cv, model: str, messages: list, thread: str, grounding=None) -> bool:  # noqa: ANN001
     """Stream one answer in the terminal chat (with web sources when grounded); return whether it answered."""
-    from crossvet import serpvet
+    from crossvet import routing, serpvet
     from crossvet.core import Answer
 
     print(f"{model}> ", end="", flush=True)
@@ -341,7 +341,7 @@ def _chat_answer(cv, model: str, messages: list, thread: str, grounding=None) ->
     except KeyboardInterrupt:
         status.report("clear")
         raise
-    except (providers.ProviderError, RuntimeError) as exc:
+    except (providers.ProviderError, RuntimeError, routing.PrivateRequest) as exc:
         status.stopped(exc)
         messages.pop()
         print(f"\n{model} did not answer: {exc}\nPick another with /model NAME, or try again.")
