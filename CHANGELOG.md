@@ -4,6 +4,18 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-23
+
+### Fixed
+- `crossvet service install` works when the home folder or the folder `crossvet` is installed in has a space, quotes, a backslash, `%`, `$` or `;` in its name. On Linux the server did not start for some of these names, and on Linux and macOS the weekly job failed or lost its report. Ordinary folder names were not affected. If yours is one of these, run `crossvet service install` again after upgrading, with the options you used before (`--weekly`, `--port`).
+
+### Changed
+- The release workflow tests and builds a version before it creates the public release, and creates it with the wheel and source archive attached. It used to create the release first, so a failed test would have left a public release without files. That never happened.
+- On Linux, `crossvet.service` starts the server through `/bin/sh -c "exec ..."`, because systemd refuses a program path with quotes or a backslash in it. The shell is replaced by Crossvet, so systemd still watches the server itself.
+
+### Docs
+- Counts brought up to date: 466 offline tests.
+
 ## [1.0.3] - 2026-12-23
 
 ### Fixed

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import os
 import platform
+import shlex
 import shutil
 import subprocess  # noqa: S404 - launchctl and systemctl with fixed arguments, without a shell
 import sys
@@ -57,12 +58,23 @@ def plist(label: str, args: list[str], *, keep_alive: bool, weekly: bool = False
     return "\n".join(lines + ["</dict></plist>", ""])
 
 
+def systemd_shell(line: str) -> str:
+    """Return the systemd command that runs ``line`` in a shell, with everything systemd itself would expand escaped.
+
+    systemd refuses a program whose path has quotes or a backslash in it, so the shell starts Crossvet.
+    """
+    for special, literal in (("\\", "\\\\"), ('"', '\\"'), ("%", "%%"), ("$", "$$")):
+        line = line.replace(special, literal)
+    return f'/bin/sh -c "{line}"'
+
+
 def units(port: int, weekly: bool) -> dict[Path, str]:
     """Return the service files for this computer: path -> content."""
     exe, home = binary(), Path.home()
     serve = [exe, "serve", "--host", "127.0.0.1", "--port", str(port)]
     report_dir = home / ".local" / "share" / "crossvet" / "weekly"
-    job = f"mkdir -p '{report_dir}' && {WEEKLY.replace('crossvet ', exe + ' ')} > '{report_dir}/'$(date +%F).json"
+    folder_arg = shlex.quote(str(report_dir))  # the job is a shell line, so both paths are quoted for the shell
+    job = f"mkdir -p {folder_arg} && {WEEKLY.replace('crossvet ', shlex.quote(exe) + ' ')} > {folder_arg}/$(date +%F).json"
     if system() == "macos":
         agents = home / "Library" / "LaunchAgents"
         files = {agents / f"{LABEL}.plist": plist(LABEL, serve, keep_alive=True)}
@@ -73,12 +85,12 @@ def units(port: int, weekly: bool) -> dict[Path, str]:
     folder = home / ".config" / "systemd" / "user"
     files = {folder / "crossvet.service": (
         "[Unit]\nDescription=Crossvet: one chat, any model (OpenAI-compatible server on 127.0.0.1)\n\n"
-        f"[Service]\nExecStart={' '.join(serve)}\nWorkingDirectory={home}\nRestart=on-failure\n\n"
+        f"[Service]\nExecStart={systemd_shell('exec ' + shlex.join(serve))}\n"
+        f"WorkingDirectory={str(home).replace('%', '%%')}\nRestart=on-failure\n\n"
         "[Install]\nWantedBy=default.target\n")}
     if weekly:
-        quoted = job.replace("%", "%%").replace("$", "$$")  # systemd expands % and $; doubled, each is a literal character
         files[folder / "crossvet-weekly.service"] = ("[Unit]\nDescription=Crossvet weekly: score, tune, report\n\n[Service]\nType=oneshot\n"
-                                                     f"ExecStart=/bin/sh -c \"{quoted}\"\n")
+                                                     f"ExecStart={systemd_shell(job)}\n")
         files[folder / "crossvet-weekly.timer"] = ("[Unit]\nDescription=Crossvet weekly, Mondays\n\n[Timer]\nOnCalendar=Mon *-*-* 08:17\n"
                                                    "Persistent=true\n\n[Install]\nWantedBy=timers.target\n")
     return files
