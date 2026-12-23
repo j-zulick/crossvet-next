@@ -83,16 +83,30 @@ jobs:
         with:
           name: dist
           path: dist/
-      - name: Create the release with its files, or attach them to the one that exists
+      - name: Verify tag and create release or add new assets to the published event
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT_ID: ${{ github.event.release.id }}
+          EVENT_TAG: ${{ github.event.release.tag_name }}
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          if gh release view "v$VERSION" >/dev/null 2>&1; then
-            gh release upload "v$VERSION" dist/* --clobber
-            gh release edit "v$VERSION" --draft=false
+          set -euo pipefail
+          tag="v$VERSION"
+          git check-ref-format "refs/tags/$tag"
+          refs=$(git ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}")
+          if [ -z "$refs" ]; then
+            test "$GITHUB_EVENT_NAME" = push
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" >/dev/null
+          fi
+          git fetch --no-tags origin "refs/tags/$tag"
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$GITHUB_SHA"
+          if [ "$GITHUB_EVENT_NAME" = release ]; then
+            test "$EVENT_TAG" = "$tag"
+            test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq 'select(.draft == false) | .id')" = "$EVENT_ID"
+            gh release upload "$tag" dist/*
           else
-            gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" --title "Crossvet v$VERSION" --notes-file "docs/releases/v$VERSION.md" --latest
+            test "$GITHUB_EVENT_NAME" = push
+            gh release create "$tag" dist/* --verify-tag --title "Crossvet $tag" --notes-file "docs/releases/$tag.md" --latest
           fi
 
   publish:
