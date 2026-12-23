@@ -5,16 +5,16 @@
 Crossvet installs from GitHub (there is no PyPI package). With [uv](https://docs.astral.sh/uv/):
 
 ```bash
-uv tool install "git+https://github.com/j-zulick/crossvet-next@v1.0.4"
+uv tool install "git+https://github.com/j-zulick/crossvet-next@v1.0.5"
 ```
 
-`pip install "git+https://github.com/j-zulick/crossvet-next@v1.0.4"` works in a virtual environment too. Python 3.11 to 3.15. Three dependencies: httpx, the MCP Python SDK (1.x or 2.x) and python-dotenv.
+`pip install "git+https://github.com/j-zulick/crossvet-next@v1.0.5"` works in a virtual environment too. Python 3.11 to 3.15. Three dependencies: httpx, the MCP Python SDK (1.x or 2.x) and python-dotenv.
 
-Check `crossvet --version` before running the demo or claim examples. This guide expects 1.0.4. If another version runs (an earlier install of 3.11.0, for example), use `type -a crossvet` to see which executable your shell finds first. Use the intended executable by absolute path or update your shell path.
+Check `crossvet --version` before running the demo or claim examples. This guide expects 1.0.5. If another version runs (an earlier install of 3.11.0, for example), use `type -a crossvet` to see which executable your shell finds first. Use the intended executable by absolute path or update your shell path.
 
 ### Install the release wheel
 
-Each [release](https://github.com/j-zulick/crossvet-next/releases) has the wheel and source archive attached, and the release page shows each file's SHA-256. Download `crossvet-1.0.4-py3-none-any.whl`, check it with `shasum -a 256` against that value, set `CROSSVET_WHEEL` to its absolute path, then run:
+Each [release](https://github.com/j-zulick/crossvet-next/releases) has the wheel and source archive attached, and the release page shows each file's SHA-256. Download `crossvet-1.0.5-py3-none-any.whl`, check it with `shasum -a 256` against that value, set `CROSSVET_WHEEL` to its absolute path, then run:
 
 ```bash
 review_env="$(mktemp -d)"
@@ -25,22 +25,22 @@ uv pip install --python "$review_env/venv/bin/python" "$CROSSVET_WHEEL"
 "$review_env/venv/bin/crossvet" claim --schema
 ```
 
-Expect 1.0.4, 10 passing demo checks, and a JSON input schema. Installing dependencies can require network access. The demo and claim schema need no keys or network. Run a [sample claim packet](CLAIM-DECISIONS.md#try-it) with the same executable.
+Expect 1.0.5, 10 passing demo checks, and a JSON input schema. Installing dependencies can require network access. The demo and claim schema need no keys or network. Run a [sample claim packet](CLAIM-DECISIONS.md#try-it) with the same executable.
 
 ## Version numbers
 
-Crossvet 1.0.x is a rebuilt line. 1.0.0 was released after 3.11.0, but its number sorts lower, so anything that picks "the newest version" by number prefers 3.11.0. Install by tag (`@v1.0.4`, as above) and check `crossvet --version`. Crossvet is not on PyPI, so `pip install crossvet` does not find any of these versions. The 3.x line was built in an earlier repository, `j-zulick/crossvet`; this repository starts at 1.0.0 and has everything 3.11.0 had.
+Crossvet 1.0.x is a rebuilt line. 1.0.0 was released after 3.11.0, but its number sorts lower, so anything that picks "the newest version" by number prefers 3.11.0. Install by tag (`@v1.0.5`, as above) and check `crossvet --version`. Crossvet is not on PyPI, so `pip install crossvet` does not find any of these versions. The 3.x line was built in an earlier repository, `j-zulick/crossvet`; this repository starts at 1.0.0 and has everything 3.11.0 had.
 
 ## Roll back
 
-To go back to the previous release, 1.0.3, which anyone can install from this repository:
+To go back to the previous release, 1.0.4, which anyone can install from this repository:
 
 ```bash
-uv tool install --force "git+https://github.com/j-zulick/crossvet-next@v1.0.3"
+uv tool install --force "git+https://github.com/j-zulick/crossvet-next@v1.0.4"
 crossvet --version
 ```
 
-Expect 1.0.3. Settings and history files are the same. The [1.0.3 release](https://github.com/j-zulick/crossvet-next/releases/tag/v1.0.3) also has its wheel, for the [release-wheel steps](#install-the-release-wheel) above. To return, install `@v1.0.4` the same way.
+Expect 1.0.4. Settings and history files are the same. The [1.0.4 release](https://github.com/j-zulick/crossvet-next/releases/tag/v1.0.4) also has its wheel, for the [release-wheel steps](#install-the-release-wheel) above. To return, install `@v1.0.5` the same way.
 
 On Linux, 1.0.2 and earlier write a weekly job that systemd refuses to run. Going back further, to 1.0.1, brings back two ways to lose data: `crossvet restore` can replace notes and ratings without asking when the log has no turns, and the container can keep its history outside the volume. Before going back to a 1.0.1 container, set `CROSSVET_DB=/data/chat.db` in `.env`, so it keeps using the volume.
 

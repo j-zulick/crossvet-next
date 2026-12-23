@@ -35,8 +35,8 @@ Shortened: the typed lines sit next to the answers and the `/cost` table is summ
 ## Quick start
 
 ```bash
-uv tool install "git+https://github.com/j-zulick/crossvet-next@v1.0.4"
-crossvet --version      # crossvet 1.0.4
+uv tool install "git+https://github.com/j-zulick/crossvet-next@v1.0.5"
+crossvet --version      # crossvet 1.0.5
 crossvet demo           # offline, no keys: 10 passing checks
 crossvet claim --schema # the claim input schema
 ```
