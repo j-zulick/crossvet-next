@@ -8,7 +8,10 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 - On Linux, the server that `crossvet service install` sets up starts when the home folder's name ends in a space or a backslash. 1.0.4 fixed the other awkward names, but not these two.
 
 ### Docs
-- Counts brought up to date: 470 offline tests.
+- Counts brought up to date: 471 offline tests.
+
+### Changed
+- The release workflow starts on every push to main and does nothing when the version is already released, so a fix for a version whose tests failed releases it. It also says why it refuses a tag, and a re-run can finish a release that has only some of its files.
 
 ## [1.0.4] - 2026-12-23
 

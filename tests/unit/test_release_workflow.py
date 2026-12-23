@@ -21,6 +21,11 @@ def needs(job: str) -> set[str]:
     return direct.union(*(needs(d) for d in direct))
 
 
+def test_a_fix_for_a_failed_release_starts_the_release_again():
+    push = WORKFLOW.read_text().split("  push:\n", 1)[1].split("\npermissions:", 1)[0]
+    assert "branches: [main]" in push and "paths" not in push
+
+
 def test_only_a_job_that_waits_for_the_tests_can_publish():
     assert "pytest tests/unit" in jobs()["build"] and "uv build" in jobs()["build"]
     writers = [name for name, text in jobs().items() if re.search(r"contents: write|gh release (create|upload|edit)|gh-action-pypi", text)]

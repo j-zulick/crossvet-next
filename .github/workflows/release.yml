@@ -1,7 +1,7 @@
 name: release
 
 # Releases a new version without anyone running a script:
-#   - a push to main that changes the version in pyproject.toml tests and builds that version, then creates the GitHub
+#   - a push to main whose version in pyproject.toml has no release yet tests and builds that version, then creates the GitHub
 #     release (tag v<version>, notes from docs/releases/v<version>.md) with the wheel and source archive attached,
 #     if it does not exist yet. Nothing is published until the tests and the build have passed;
 #   - publishing a GitHub release by hand tests, builds and attaches the files to that release.
@@ -14,8 +14,7 @@ on:
   release:
     types: [published]
   push:
-    branches: [main]
-    paths: [pyproject.toml]
+    branches: [main]  # any file: the fix for a version whose tests failed may not touch pyproject.toml
 
 permissions:
   contents: read
@@ -44,7 +43,7 @@ jobs:
           version=$(uv version --short)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if [ "$EVENT" = "release" ]; then
-            test "${TAG#v}" = "$version" || { echo "tag $TAG does not match version $version"; exit 1; }
+            test "$TAG" = "v$version" || { echo "::error::tag $TAG is not v$version"; exit 1; }
             echo "publish=true" >> "$GITHUB_OUTPUT"
           elif gh release view "v$version" >/dev/null 2>&1; then
             echo "v$version is already released; nothing to do"
@@ -99,11 +98,15 @@ jobs:
             gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" >/dev/null
           fi
           git fetch --no-tags origin "refs/tags/$tag"
-          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$GITHUB_SHA"
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$GITHUB_SHA" || {
+            echo "::error::$tag exists on another commit than $GITHUB_SHA; give this version a new number"; exit 1; }
           if [ "$GITHUB_EVENT_NAME" = release ]; then
             test "$EVENT_TAG" = "$tag"
             test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq 'select(.draft == false) | .id')" = "$EVENT_ID"
-            gh release upload "$tag" dist/*
+            attached=$(gh release view "$tag" --json assets --jq '.assets[].name')
+            for file in dist/*; do  # only what is missing, so a re-run can finish and nothing is replaced
+              grep -qxF "$(basename "$file")" <<< "$attached" || gh release upload "$tag" "$file"
+            done
           else
             test "$GITHUB_EVENT_NAME" = push
             gh release create "$tag" dist/* --verify-tag --title "Crossvet $tag" --notes-file "docs/releases/$tag.md" --latest
