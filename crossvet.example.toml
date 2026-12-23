@@ -43,6 +43,7 @@ long = ["anthropic:claude-sonnet-5-5", "openai:gpt-6.1-sol"]
 vision = ["anthropic:claude-opus-5-5", "openai:gpt-6.1-sol"]
 reviewer = ["openai:gpt-6.1-sol", "anthropic:claude-opus-5-5"]
 # Requests that look private (a key, an ID or card number, "confidential", [private]) only go here; empty = refused.
+# The whole conversation is checked, because a model is sent all of it.
 private = []
 
 # Which slot each kind of task starts in (kinds: code, review, writing, summarize, extract, translate, reasoning,

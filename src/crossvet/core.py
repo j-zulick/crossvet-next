@@ -179,12 +179,13 @@ class Crossvet:
     # --- choosing (only when the request asks for it) ---
 
     def decide(self, name: str | None, messages: list[dict[str, Any]], author: str = "", *,
-               sent_text: str | None = None, output_tokens: int | None = None) -> routing.Decision:
+               sent_text: str | None = None, output_tokens: int | None = None,
+               sent: list[dict[str, Any]] | None = None) -> routing.Decision:
         """Choose a model for a request that named auto, a slot or a goal (nothing is called).
 
         ``sent_text`` is what the call will actually send when that is more than the messages (tools, web sources),
         so an ordering source is checked against the same size the per-call cap will be; ``output_tokens`` is the
-        output limit it will carry (a relayed request may set its own).
+        output limit it will carry (a relayed request may set its own). ``sent`` is the same for the private-text check.
         """
         board, trusted = self._scores() if self.config.router_use == "scores" else (None, True)
         if not self._ranker_loaded:
@@ -196,7 +197,7 @@ class Crossvet:
         size = None if sent_text is None else estimate_tokens(sent_text)
         return routing.decide(self.config, messages, name or "auto", input_tokens=size, output_tokens=output_tokens,
                               pinned=self.lab.pinned(),
-                              store=self.store, author=author,
+                              store=self.store, author=author, sent=sent,
                               board=board, trusted=trusted, rng=self.rng, orderer=self.orderer)
 
     def _scores(self) -> tuple[dict[str, Any], bool]:
@@ -217,12 +218,13 @@ class Crossvet:
 
     def _auto_stream(self, name: str, messages: list[dict[str, Any]], thread: str, app: str,
                      grounding: Any = None) -> Iterator[str | Answer]:
-        sent_text = None
+        sent = sent_text = None
         if grounding is not None:  # the web sources go into the prompt, so they count toward the cap
             from crossvet import serpvet
 
-            sent_text = json.dumps(serpvet.grounded_messages(messages, grounding), default=str)
-        decision = self.decide(name, messages, sent_text=sent_text)
+            sent = serpvet.grounded_messages(messages, grounding)
+            sent_text = json.dumps(sent, default=str)
+        decision = self.decide(name, messages, sent_text=sent_text, sent=sent)
         tries, steps = self._tries(decision), []
         for i, model in enumerate(tries):
             last = i == len(tries) - 1
@@ -318,9 +320,12 @@ class Crossvet:
         if not routing.is_auto(model_name):
             return [model_name], None
         messages = list(body.get("messages") or [])
+        # a request's other fields are passed on too (metadata, prediction); tool and format definitions are not checked
+        other = {k: v for k, v in body.items() if k not in ("model", "messages", "tools", "functions", "response_format")}
         # the same size _relay_prepare checks against the per-call cap: the messages and the tools
         decision = self.decide(model_name, messages, sent_text=json.dumps(messages) + json.dumps(body.get("tools") or []),
-                               output_tokens=output_limit(self.config, body))
+                               output_tokens=output_limit(self.config, body),
+                               sent=[*messages, {"role": routing.REQUEST, "content": other}])
         return list(self._tries(decision)), decision
 
     def _note(self, answer: Answer, decision: routing.Decision | None, name: str | None, steps: list[dict[str, Any]]) -> Answer:
@@ -421,7 +426,7 @@ class Crossvet:
                                                   max_results=self.config.serpvet_max_results))
 
     def auto_grounding(self, messages: list[dict[str, Any]]) -> Any:
-        """With ``[serpvet] auto_fresh`` on and SerpVet set up, ground a request classified ``fresh``; else None.
+        """With ``[serpvet] auto_fresh`` on and SerpVet set up, ground a request classified ``fresh``, unless the conversation looks private; else None.
 
         A SerpVet failure is not fatal: the request is answered without sources and the reason is kept.
         """
@@ -430,8 +435,8 @@ class Crossvet:
         if not self.config.serpvet_auto_fresh or not serpvet.configured(self.config):
             return None
         text = last_user_text(messages)
-        if classify.classify(text).kind != "fresh":
-            return None
+        if classify.classify(text).kind != "fresh" or (self.config.private_auto and routing.private_in(messages)):
+            return None  # nothing from a private conversation is put into a web search nobody asked for
         try:
             g = self.ground(query=text[:300])
         except serpvet.SerpVetError as exc:

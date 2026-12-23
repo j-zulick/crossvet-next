@@ -20,7 +20,7 @@ Check it: `crossvet doctor` prints one line such as `serpvet: ok 0.31.0 at https
 | Setting | Default | Meaning |
 |---|---|---|
 | `url` | `""` | SerpVet's address; `""` means `SERPVET_URL` |
-| `auto_fresh` | `false` | Ground a request automatically when Crossvet classifies it as `fresh` (it asks about something current) |
+| `auto_fresh` | `false` | Ground a request automatically when Crossvet classifies it as `fresh` (it asks about something current), unless the conversation looks private or the terminal chat is being kept on the `private` slot |
 | `sources` | `"open"` | `open` = the open engines only (Brave, Bing, DuckDuckGo...), so no Google budget is spent; `both` = Google next to them; `google` = Google only. `both` and `google` spend SerpVet's shared Google budget (a few searches an hour), so keep `open` and ask for Google per question: `crossvet ask --web --sources both`, or `sources` in the MCP tool `web_search`. SerpVet's `search` takes only these three values; its `engines: "free"` includes Google |
 | `max_results` | `5` | How many sources go into a grounded prompt (1-10) |
 
@@ -46,7 +46,7 @@ How a grounded answer is built:
 | What | How |
 |---|---|
 | Research, reviewed | `crossvet research "What does a 2021 Tacoma SR5 with 34,000 miles sell for in Sarasota?"` starts a SerpVet research job, waits for it (or `--job rj_...` collects one started earlier), re-checks every quoted source with SerpVet's `verify` (the saved capture, the live page, and a support verdict), and has a model from another vendor critique the report claim by claim. `--export package` saves SerpVet's signed evidence package and checks its SHA-256 (`markdown`, `json` and `docx` work too) |
-| Citation checks of answers | After a grounded answer in `crossvet chat` or `crossvet ask --web`, each sentence with `[n]` is checked against source n: the page is read through SerpVet and the cheapest model from another vendor than the one that answered says supported, partial, unsupported or contradicted, quoting the passage that decides it. A verdict whose quote is not on the page is set to unreviewed. The share supported (partial counts half) is kept as the score `citation_support` |
+| Citation checks of answers | After a grounded answer in `crossvet chat` or `crossvet ask --web`, each sentence with `[n]` is checked against source n: the page is read through SerpVet and the cheapest model from another vendor than the one that answered says supported, partial, unsupported or contradicted, quoting the passage that decides it. A private answer or page is not checked, so that it does not reach another vendor. A verdict whose quote is not on the page is set to unreviewed. The share supported (partial counts half) is kept as the score `citation_support` |
 | Scores | `citation_support` is stored with the `fresh` kind, so `crossvet leaderboard` and `[router] use = "scores"` include it; `crossvet report` adds a "Citation support" section per model; `crossvet sync` sends it to Langfuse as its own score |
 | Grounded benchmark | `crossvet bench --web -m sonnet -m luna`: five Sarasota web cases (scored in code against fixed keys), each answered without and with SerpVet sources (the grounded rows are named `model:web`), with citation support for the grounded ones. Results in `docs/benchmarks/<date>-web/` |
 | Handoffs with evidence | `crossvet handoff claude-code "TASK" --evidence rj_...` saves the job's report (and its signed package, when the server signs) in `.crossvet-evidence/` in the folder, and tells the agent to work from those saved sources |

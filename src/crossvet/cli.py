@@ -262,15 +262,16 @@ def cmd_chat(args: argparse.Namespace) -> int:
             if not messages or messages[-1]["role"] != "assistant":
                 print("nothing to ask again")
                 continue
-            messages.pop()
-            if len(words) > 1 and words[1].lower() == "stronger":
-                from crossvet import routing
+            from crossvet import routing
 
+            previous = messages.pop()
+            if len(words) > 1 and words[1].lower() == "stronger":
                 decision = cv.lab.decision(thread=thread)
                 retry_model = "crossvet/best" if (decision or {}).get("slot") == "strong" else \
                     f"crossvet/{routing.stronger(cv.config, decision)}"
             else:
                 retry_model = model
+            retry_model = _kept_private(cv, retry_model, thread)
             print(f"{retry_model}> ", end="", flush=True)
             pieces = []
             status.report("working")
@@ -281,6 +282,11 @@ def cmd_chat(args: argparse.Namespace) -> int:
                     else:
                         pieces.append(item)
                         print(item, end="", flush=True)
+            except routing.PrivateRequest as exc:
+                status.stopped(exc)
+                messages.append(previous)
+                print(f"\n{retry_model} did not answer: {exc}")
+                continue
             except Exception as exc:
                 status.stopped(exc)
                 raise
@@ -288,7 +294,8 @@ def cmd_chat(args: argparse.Namespace) -> int:
             messages.append({"role": "assistant", "content": "".join(pieces)})
             continue
         messages.append({"role": "user", "content": line})
-        grounding = cv.auto_grounding(messages[-HISTORY_MESSAGES:])
+        kept = _kept_private(cv, model, thread) != model  # a chat kept private is not searched for by itself
+        grounding = None if kept else cv.auto_grounding(messages[-HISTORY_MESSAGES:])
         if _chat_answer(cv, model, messages, thread, grounding):
             last_grounding = grounding
 
@@ -308,6 +315,15 @@ def _print_checks(cv, answer) -> None:  # noqa: ANN001
         print(evidence.checks_text(rows))
 
 
+def _kept_private(cv, model: str, thread: str) -> str:  # noqa: ANN001
+    """Return the model to ask: the private slot once it has answered in this conversation, unless you name a model."""
+    from crossvet import routing
+
+    if cv.config.private_auto and routing.is_auto(model) and (cv.lab.decision(thread=thread) or {}).get("slot") == "private":
+        return "crossvet/private"  # its answers are in what is sent, even when the private text no longer is
+    return model
+
+
 def _grounding_why(g) -> str:  # noqa: ANN001 - a serpvet.Grounding
     how = {"auto_fresh": "automatically ([serpvet] auto_fresh: the request asks for something current)",
            "read": "by /read", "search": "by /web"}.get(g.kind, g.kind)
@@ -319,9 +335,10 @@ def _grounding_why(g) -> str:  # noqa: ANN001 - a serpvet.Grounding
 
 def _chat_answer(cv, model: str, messages: list, thread: str, grounding=None) -> bool:  # noqa: ANN001
     """Stream one answer in the terminal chat (with web sources when grounded); return whether it answered."""
-    from crossvet import serpvet
+    from crossvet import routing, serpvet
     from crossvet.core import Answer
 
+    model = _kept_private(cv, model, thread)
     print(f"{model}> ", end="", flush=True)
     status.report("working")
     try:
@@ -341,7 +358,7 @@ def _chat_answer(cv, model: str, messages: list, thread: str, grounding=None) ->
     except KeyboardInterrupt:
         status.report("clear")
         raise
-    except (providers.ProviderError, RuntimeError) as exc:
+    except (providers.ProviderError, RuntimeError, routing.PrivateRequest) as exc:
         status.stopped(exc)
         messages.pop()
         print(f"\n{model} did not answer: {exc}\nPick another with /model NAME, or try again.")
