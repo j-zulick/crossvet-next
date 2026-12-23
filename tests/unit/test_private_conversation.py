@@ -203,6 +203,11 @@ def test_answers_from_a_private_conversation_are_never_judged(make, fake):
     cv.ask("auto", [*EARLIER["an earlier question"][0], {"role": "user", "content": "So what do I offer?"}])
     fake.on("openai:gpt-6-luna", f"Your card is {CARD}.")
     cv.ask("openai:gpt-6-luna", [{"role": "user", "content": "Which card did I use?"}])
+    pasted = json.dumps({"env": f"A=1\n{KEY}"})
+    fake.on("openai:gpt-6-luna", "It is JSON.")
+    cv.ask("openai:gpt-6-luna", [{"role": "user", "content": f"What is this? {pasted}"}])
+    fake.on("openai:gpt-6-luna", pasted)
+    cv.ask("openai:gpt-6-luna", [{"role": "user", "content": "Write a sample."}])
     assert score.candidates(cv, 10) == []
     fake.on("anthropic:claude-sonnet-5-5", "Low.")
     cv.ask("sonnet", [{"role": "user", "content": "Is 48,000 miles low?"}])

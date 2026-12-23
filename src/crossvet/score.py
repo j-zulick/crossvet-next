@@ -26,7 +26,7 @@ from crossvet.classify import classify
 from crossvet.config import callable_now
 from crossvet.multi import other_vendor, read_json
 from crossvet.providers import ProviderError
-from crossvet.routing import looks_private
+from crossvet.routing import looks_private, private_in
 
 if TYPE_CHECKING:
     from crossvet.core import Crossvet
@@ -92,7 +92,7 @@ def candidates(cv: Crossvet, limit: int, since: float = 0.0) -> list[dict[str, A
     done = {r["turn_id"] for r in cv.lab.db.execute("SELECT turn_id FROM scores WHERE shadow_of IS NULL").fetchall()}
     out = []
     for row in rows:
-        if row["turn"] in done or (apps and row["app"] not in apps) or looks_private(row["question"]) \
+        if row["turn"] in done or (apps and row["app"] not in apps) or private_in([{"role": "user", "content": row["question"]}]) \
                 or looks_private(row["answer"], yours=False):
             continue
         if (cv.config.private_auto and row["model"] in cv.config.slot_models("private")) \
