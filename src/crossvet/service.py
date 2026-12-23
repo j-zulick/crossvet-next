@@ -76,7 +76,7 @@ def units(port: int, weekly: bool) -> dict[Path, str]:
         f"[Service]\nExecStart={' '.join(serve)}\nWorkingDirectory={home}\nRestart=on-failure\n\n"
         "[Install]\nWantedBy=default.target\n")}
     if weekly:
-        quoted = job.replace("$", "$$")  # systemd expands $; $$ is a literal dollar sign
+        quoted = job.replace("%", "%%").replace("$", "$$")  # systemd expands % and $; doubled, each is a literal character
         files[folder / "crossvet-weekly.service"] = ("[Unit]\nDescription=Crossvet weekly: score, tune, report\n\n[Service]\nType=oneshot\n"
                                                      f"ExecStart=/bin/sh -c \"{quoted}\"\n")
         files[folder / "crossvet-weekly.timer"] = ("[Unit]\nDescription=Crossvet weekly, Mondays\n\n[Timer]\nOnCalendar=Mon *-*-* 08:17\n"

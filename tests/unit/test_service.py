@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import plistlib
+import shutil
+import subprocess
 
 import httpx
 import pytest
@@ -27,12 +29,21 @@ def test_macos_agents_are_valid_plists(mac, tmp_path):
     assert "/opt/bin/crossvet tune auto" in job["ProgramArguments"][2] and "report --week --json >" in job["ProgramArguments"][2]
 
 
-def test_linux_units_keep_the_dollar_sign_for_systemd(monkeypatch):
+def test_linux_units_escape_what_systemd_expands(monkeypatch):
     monkeypatch.setattr(service, "system", lambda: "linux")
     monkeypatch.setattr(service, "binary", lambda: "/usr/bin/crossvet")
     files = {p.name: text for p, text in service.units(8787, weekly=True).items()}
     assert "ExecStart=/usr/bin/crossvet serve --host 127.0.0.1 --port 8787" in files["crossvet.service"]
-    assert "$$(date +%F)" in files["crossvet-weekly.service"] and "OnCalendar=Mon" in files["crossvet-weekly.timer"]
+    assert "$$(date +%%F)" in files["crossvet-weekly.service"] and "OnCalendar=Mon" in files["crossvet-weekly.timer"]
+
+
+@pytest.mark.skipif(not shutil.which("systemd-analyze"), reason="needs systemd")
+def test_systemd_accepts_the_weekly_job(monkeypatch, tmp_path):
+    monkeypatch.setattr(service, "system", lambda: "linux")
+    unit = tmp_path / "crossvet-weekly.service"
+    unit.write_text({p.name: text for p, text in service.units(8787, weekly=True).items()}[unit.name])
+    done = subprocess.run(["systemd-analyze", "verify", "--man=no", str(unit)], capture_output=True, text=True, check=False)
+    assert "Failed to resolve" not in done.stderr and "bad unit file" not in done.stderr, done.stderr
 
 
 def test_install_without_loading_then_uninstall(mac, capsys):

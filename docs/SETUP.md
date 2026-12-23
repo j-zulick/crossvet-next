@@ -5,16 +5,16 @@
 Crossvet installs from GitHub (there is no PyPI package). With [uv](https://docs.astral.sh/uv/):
 
 ```bash
-uv tool install "git+https://github.com/j-zulick/crossvet-next@v1.0.2"
+uv tool install "git+https://github.com/j-zulick/crossvet-next@v1.0.3"
 ```
 
-`pip install "git+https://github.com/j-zulick/crossvet-next@v1.0.2"` works in a virtual environment too. Python 3.11 to 3.15. Three dependencies: httpx, the MCP Python SDK (1.x or 2.x) and python-dotenv.
+`pip install "git+https://github.com/j-zulick/crossvet-next@v1.0.3"` works in a virtual environment too. Python 3.11 to 3.15. Three dependencies: httpx, the MCP Python SDK (1.x or 2.x) and python-dotenv.
 
-Check `crossvet --version` before running the demo or claim examples. This guide expects 1.0.2. If another version runs (an earlier install of 3.11.0, for example), use `type -a crossvet` to see which executable your shell finds first. Use the intended executable by absolute path or update your shell path.
+Check `crossvet --version` before running the demo or claim examples. This guide expects 1.0.3. If another version runs (an earlier install of 3.11.0, for example), use `type -a crossvet` to see which executable your shell finds first. Use the intended executable by absolute path or update your shell path.
 
 ### Install the release wheel
 
-Each [release](https://github.com/j-zulick/crossvet-next/releases) has the wheel and source archive attached, and the release page shows each file's SHA-256. Download `crossvet-1.0.2-py3-none-any.whl`, check it with `shasum -a 256` against that value, set `CROSSVET_WHEEL` to its absolute path, then run:
+Each [release](https://github.com/j-zulick/crossvet-next/releases) has the wheel and source archive attached, and the release page shows each file's SHA-256. Download `crossvet-1.0.3-py3-none-any.whl`, check it with `shasum -a 256` against that value, set `CROSSVET_WHEEL` to its absolute path, then run:
 
 ```bash
 review_env="$(mktemp -d)"
@@ -25,22 +25,24 @@ uv pip install --python "$review_env/venv/bin/python" "$CROSSVET_WHEEL"
 "$review_env/venv/bin/crossvet" claim --schema
 ```
 
-Expect 1.0.2, 10 passing demo checks, and a JSON input schema. Installing dependencies can require network access. The demo and claim schema need no keys or network. Run a [sample claim packet](CLAIM-DECISIONS.md#try-it) with the same executable.
+Expect 1.0.3, 10 passing demo checks, and a JSON input schema. Installing dependencies can require network access. The demo and claim schema need no keys or network. Run a [sample claim packet](CLAIM-DECISIONS.md#try-it) with the same executable.
 
 ## Version numbers
 
-Crossvet 1.0.x is a rebuilt line. 1.0.0 was released after 3.11.0, but its number sorts lower, so anything that picks "the newest version" by number prefers 3.11.0. Install by tag (`@v1.0.2`, as above) and check `crossvet --version`. Crossvet is not on PyPI, so `pip install crossvet` does not find any of these versions. The 3.x line was built in an earlier repository, `j-zulick/crossvet`; this repository starts at 1.0.0 and has everything 3.11.0 had.
+Crossvet 1.0.x is a rebuilt line. 1.0.0 was released after 3.11.0, but its number sorts lower, so anything that picks "the newest version" by number prefers 3.11.0. Install by tag (`@v1.0.3`, as above) and check `crossvet --version`. Crossvet is not on PyPI, so `pip install crossvet` does not find any of these versions. The 3.x line was built in an earlier repository, `j-zulick/crossvet`; this repository starts at 1.0.0 and has everything 3.11.0 had.
 
 ## Roll back
 
-To go back to the previous release, 1.0.1, which anyone can install from this repository:
+To go back to the previous release, 1.0.2, which anyone can install from this repository:
 
 ```bash
-uv tool install --force "git+https://github.com/j-zulick/crossvet-next@v1.0.1"
+uv tool install --force "git+https://github.com/j-zulick/crossvet-next@v1.0.2"
 crossvet --version
 ```
 
-Expect 1.0.1. Settings and history files are the same. 1.0.1 lacks two fixes: `crossvet restore` can replace notes and ratings without asking when the log has no turns, and the container can keep its history outside the volume. Before going back to a 1.0.1 container, set `CROSSVET_DB=/data/chat.db` in `.env`, so it keeps using the volume. The [1.0.1 release](https://github.com/j-zulick/crossvet-next/releases/tag/v1.0.1) also has its wheel, for the [release-wheel steps](#install-the-release-wheel) above. To return, install `@v1.0.2` the same way.
+Expect 1.0.2. Settings and history files are the same. On Linux, 1.0.2 writes a weekly job that systemd refuses to run. No data is lost. The [1.0.2 release](https://github.com/j-zulick/crossvet-next/releases/tag/v1.0.2) also has its wheel, for the [release-wheel steps](#install-the-release-wheel) above. To return, install `@v1.0.3` the same way.
+
+Going back further, to 1.0.1, brings back two ways to lose data: `crossvet restore` can replace notes and ratings without asking when the log has no turns, and the container can keep its history outside the volume. Before going back to a 1.0.1 container, set `CROSSVET_DB=/data/chat.db` in `.env`, so it keeps using the volume.
 
 **Second fallback: 3.11.1.** `uv tool install --force "git+https://github.com/j-zulick/crossvet@v3.11.1"` installs the last 3.x release from the earlier public repository, `j-zulick/crossvet`. 3.11.1 is 3.11.0 plus the per-call cap fix that 1.0.x also has; 3.11.0 lacks that fix. Settings and history files work with 1.0.x and 3.11.x.
 
@@ -54,7 +56,7 @@ Put the keys you have in `~/.config/crossvet/.env`, one per line (`ANTHROPIC_API
 crossvet start
 ```
 
-It checks which keys are set (without calling a model), prints the settings for Hermes, Claude Code, Codex and Cursor, and starts the server. Leave it running while you chat from Hermes or another OpenAI-style app; the MCP apps start `crossvet mcp` themselves. `crossvet doctor` repeats the checks at any time. `crossvet init` writes the settings to a file you can edit ([Settings](CHAT.md#settings)).
+It checks which keys are set (without calling a model), prints the settings for Hermes, Claude Code, Codex, Cursor and T3 Code, and starts the server. Leave it running while you chat from Hermes or another OpenAI-style app; the MCP apps start `crossvet mcp` themselves. `crossvet doctor` repeats the checks at any time. `crossvet init` writes the settings to a file you can edit ([Settings](CHAT.md#settings)).
 
 ## Run it every day
 
@@ -62,7 +64,7 @@ It checks which keys are set (without calling a model), prints the settings for 
 
 ## Connect your apps
 
-See [Using Crossvet](CHAT.md): Hermes and other OpenAI-style apps, then Claude Code, Codex and Cursor.
+See [Using Crossvet](CHAT.md): Hermes and other OpenAI-style apps, then Claude Code, Codex, Cursor and T3 Code.
 
 ## From a clone
 

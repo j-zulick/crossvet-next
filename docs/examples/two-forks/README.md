@@ -56,7 +56,9 @@ Crossvet 1.0.1 at `a83832f` (main), router-core `c3be611` (`dist/index.js` SHA-2
 
 Shortened: the PASS lines, the line naming the router-core build, and the full text of the two refusal messages are left out. Each MCP answer matched the CLI.
 
-Two more checks on the same day:
+Run again on 2026-12-23 with the 1.0.3 code and the same router-core commit: 17 of 17.
+
+Two more checks on 2026-12-18:
 
 - **The T3 Code fork's own test.** On branch [`crossvet-mcp-example`](https://github.com/j-zulick/t3code/tree/crossvet-mcp-example) (`3d6417e2`), `vp test run src/mcp/AgentMcpServers.test.ts` in `apps/server` passed 4 of 4 tests, including the one showing that T3 Code brings Crossvet's keyless `crossvet mcp` entry across from Claude's config unchanged.
 - **The ranker tests against the real router-core.** With `CROSSVET_BLOCKRUN_DIST` pointing at the pinned build, `uv run pytest tests/unit/test_blockrun.py` passed 48 of 48. Without it, CI skips the one test that needs the real build.

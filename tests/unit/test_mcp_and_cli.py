@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from crossvet import cli, mcp_server
@@ -88,6 +90,15 @@ def test_start_prints_every_apps_settings(monkeypatch, capsys):
     for text in ("http://127.0.0.1:8787/v1", "provider: custom", "claude mcp add --scope user crossvet",
                  "codex mcp add crossvet", '"mcpServers"', "anthropic:claude-sonnet-5-5"):
         assert text in out
+    t3 = json.loads(out.split("~/.t3/userdata/settings.json\n")[1].splitlines()[0])["mcpServers"]["crossvet"]
+    assert t3["enabled"] is True and t3["transport"]["type"] == "stdio" and t3["transport"]["args"] == ["mcp"]
+
+
+def test_restore_help_names_everything_it_replaces(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["restore", "--help"])
+    text = capsys.readouterr().out
+    assert "notes" in text and "ratings" in text and "turns" in text
 
 
 def test_init_writes_a_file_and_will_not_overwrite(monkeypatch, tmp_path, capsys):

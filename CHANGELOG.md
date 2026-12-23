@@ -4,7 +4,17 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-23
+
+### Fixed
+- On Linux, the job that `crossvet service install --weekly` adds now runs. systemd refused its file because the `%` in `date +%F` was not escaped, while the install said "ok", so no weekly report was ever written. If you installed it with 1.0.2 or earlier, run `crossvet service install --weekly` again after upgrading, with the same `--port` if you set one. macOS was not affected.
+- `crossvet restore --help` says that a restore replaces notes, ratings and the other lab records as well as turns.
+
+### Added
+- `crossvet start` also prints the settings entry for T3 Code, with the full path to `crossvet`.
+
 ### Docs
+- The README explains the two forks, T3 Code and BlockRun's router-core, right after the list of apps, and says what each one does for Crossvet. Counts brought up to date: 448 offline tests.
 - docs/DEPLOY.md says how to check which version is running after an upgrade, for the login service and for the container, and what to do when the container's volume has turns but no notes.
 
 ## [1.0.2] - 2026-12-22
