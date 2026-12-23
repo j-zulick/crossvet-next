@@ -17,6 +17,24 @@ crossvet service uninstall
 
 Then point Hermes (or any OpenAI-style app) at `http://127.0.0.1:8787/v1` and the MCP apps at `crossvet mcp` as in [CHAT.md](CHAT.md). Leave out `crossvet start` once the service runs.
 
+### After an upgrade: which version is running?
+
+Upgrading the tool does not restart a service that is already running, so compare the two:
+
+```bash
+crossvet --version          # the version that is installed
+crossvet service status     # the version that is answering: "server: answering on 127.0.0.1:8787 (Crossvet 1.0.2)"
+```
+
+If the service still answers with the old version, reinstall it so that it starts again, then check once more:
+
+```bash
+crossvet service uninstall && crossvet service install     # add --weekly if you use the Monday job
+crossvet service status
+```
+
+On Linux, `crossvet service install` alone leaves a running server as it is. Your settings, log and notes are not touched. If you use another port, add `--port` to `install` and to `status`.
+
 ## On a server (a droplet, a home server, Komodo)
 
 The repository has a `Dockerfile` and a `compose.yaml`:
@@ -33,6 +51,15 @@ curl -s http://127.0.0.1:8787/health
 - **Komodo:** create a Stack from this repository (or your fork) with `compose.yaml` as the compose file, and put the variables from `.env.example` in the Stack's environment. Komodo builds the image and keeps it running.
 
 CI builds the image on every pull request and checks it with [`tests/container/smoke.sh`](../tests/container/smoke.sh): it refuses to start without a token, runs as a non-root user, answers only with the token, and keeps notes when the container is replaced. No provider is called. To run the script yourself you need Docker with Compose, curl and openssl, and port 8787 free.
+
+### After an upgrade: which version is the container running?
+
+```bash
+curl -s http://127.0.0.1:8787/health     # {"status":"ok","version":"1.0.2"}; no token needed
+docker compose exec crossvet crossvet --version
+```
+
+Both ask the running container. `docker compose build` alone does not replace it: if you still see the old version, run `docker compose up -d` and check again. Coming from 1.0.1 or earlier, back up first, as below.
 
 ### Upgrading a container from 1.0.1 or earlier
 
@@ -56,3 +83,29 @@ docker compose exec crossvet crossvet restore /data/before-1.0.2
 - If the backup fails, stop. Do not replace the container, because it holds the only copy.
 - `restore` replaces the log and the lab file; it does not merge them. It refuses when either has anything in it. If you find some turns or notes but not the ones you expect, run `crossvet backup /data/volume-before-restore` in the container first, then decide which set to keep; `restore --force` replaces what is there.
 - If you mount a folder of the server at `/data` instead of the named volume, it must be writable by user id 10001.
+
+### The volume has turns but no notes
+
+After the upgrade, `crossvet log` shows turns and `crossvet notes` says `no notes`. If you never saved a note, nothing is wrong. If you did, the volume may hold an older log, and your notes are in the backup you made before the upgrade. Look before you restore, in a copy, because opening a backup can change its files, and `restore` then refuses it:
+
+```bash
+docker compose exec crossvet cp -r /data/before-1.0.2 /tmp/look
+docker compose exec -e CROSSVET_DB=/tmp/look/chat.db -e CROSSVET_LAB_DB=/tmp/look/lab.db crossvet crossvet log -n 50
+docker compose exec -e CROSSVET_DB=/tmp/look/chat.db -e CROSSVET_LAB_DB=/tmp/look/lab.db crossvet crossvet notes -n 1000
+```
+
+`log` shows at most the latest 50 turns. Then choose:
+
+- **The backup has no notes either.** There is nothing to restore. Notes that were only in a container that has been replaced cannot be recovered.
+- **You want the backup's history.** Restore it. This replaces the volume's turns as well as its notes, including any turns since the upgrade; it does not merge them. Without `--force` it refuses, because the log has turns. Stop sending requests and keep a copy of what is there first:
+
+  ```bash
+  docker compose exec crossvet crossvet backup /data/volume-before-restore && docker compose exec crossvet crossvet restore --force /data/before-1.0.2
+  docker compose exec crossvet crossvet log
+  docker compose exec crossvet crossvet notes
+  ```
+
+  To undo it, run `docker compose exec crossvet crossvet restore --force /data/volume-before-restore`.
+- **You want to keep the volume's turns.** Do not restore. Save the notes you need again, one at a time; they get today's date: `docker compose exec crossvet crossvet note "the text of the note"`. Ratings and the backup's own turns stay in the backup.
+
+If `.env` sets `CROSSVET_LAB_DB` to a path outside `/data`, notes are lost each time the container is replaced, on any version. Before anything else, run `docker compose exec crossvet crossvet backup /data/notes-outside`. Then empty that line, run `docker compose up -d` and check `crossvet notes`. If there are still none, run `docker compose exec crossvet crossvet restore --force /data/notes-outside`.
