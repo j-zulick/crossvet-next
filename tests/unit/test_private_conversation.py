@@ -8,6 +8,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from crossvet import cli, evidence, routing, score, serpvet, server
+from crossvet.providers import Reply
 
 SLOTS = {"quick": ["openai:gpt-6-luna"], "balanced": ["anthropic:claude-sonnet-5-5"], "strong": ["anthropic:claude-opus-5-5"]}
 LOCAL = {**SLOTS, "private": ["ollama:gemma3"]}
@@ -319,3 +320,50 @@ def test_the_server_recognizes_an_answer_whose_private_source_is_no_longer_sent(
     assert len(fake.calls) == calls and fake.relayed == []
     ok = client.post("/v1/chat/completions", json={"model": "auto", "messages": [NEXT]})
     assert ok.status_code == 200
+
+
+def test_a_tool_call_made_for_a_private_request_is_recognized_after_its_source_is_cleared(make, fake):
+    cv = make(slots=SLOTS)
+    asked = call(json.dumps({"text": "Offer Dana 31k"}))
+    fake.on("anthropic:claude-sonnet-5-5", Reply("", "anthropic:claude-sonnet-5-5", 1, 1, tool_calls=asked["tool_calls"]))
+    read = {**call("{}"), "tool_calls": [{**call("{}")["tool_calls"][0], "id": "c0"}]}
+    before = [{"role": "user", "content": "Write the offer."}, read, {**result(f"Key: {KEY}"), "tool_call_id": "c0"}]
+    tools = [{"type": "function", "function": {"name": "save"}}]
+    cv.relay("sonnet", {"messages": before, "tools": tools}, thread="t")
+    cleared = [*before[:2], {**result("[cleared]"), "tool_call_id": "c0"}, asked, result("saved")]
+    with pytest.raises(routing.PrivateRequest, match="an answer to a private request"):
+        cv.relay("auto", {"messages": cleared, "tools": tools}, thread="t")
+    assert cv.relay("auto", {"messages": cleared[:3], "tools": tools}, thread="t")[1].private == ""
+
+
+@pytest.mark.parametrize("retry", ["/retry", "/retry stronger"])
+def test_a_retry_after_a_private_page_stays_private(make, fake, monkeypatch, retry):
+    cv = make(slots=LOCAL)
+    monkeypatch.setattr(cv, "ground", lambda **k: page(f"The deploy key is {KEY}."))
+    fake.on("ollama:gemma3", "Yes.")
+    chat(monkeypatch, cv, "/read https://example.com/a Is our offer to Dana fair?", retry, retry)
+    assert [m for m, _ in fake.calls] == ["ollama:gemma3"] * 3
+    client = TestClient(server.create_app(cv, token=""))
+    cv.ask("auto", [NEXT], thread="t", grounding=page(f"The deploy key is {KEY}."))
+    reply = client.post("/v1/chat/completions", headers={"x-crossvet-thread": "t"}, json={
+        "model": "auto", "messages": [NEXT, {"role": "assistant", "content": "Yes."}, {"role": "user", "content": retry}]})
+    assert reply.status_code == 200 and {m for m, _ in fake.calls} == {"ollama:gemma3"}
+
+
+def test_a_short_private_answer_does_not_mark_other_conversations_with_the_same_first_question(make, fake):
+    cv = make(slots=SLOTS)
+    fake.on("anthropic:claude-sonnet-5-5", "No")
+    hi = [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "Hello."}]
+    cv.ask("sonnet", [*hi, {"role": "user", "content": f"Is {KEY} valid?"}], thread="t")
+    for text in ("Now is fine.", "No"):
+        assert cv.decide("auto", [*hi, NEXT, {"role": "assistant", "content": text}, NEXT], thread="t").slot != "private"
+    trimmed = [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "No"}, NEXT]
+    assert cv.decide("auto", trimmed, thread="t").slot != "private"
+
+
+def test_auto_stays_private_after_a_long_chat_with_the_private_model(make, fake, monkeypatch):
+    cv = make(slots=LOCAL)
+    fake.on("ollama:gemma3", *[f"Answer {n}." for n in range(60)])
+    chat(monkeypatch, cv, "/model crossvet/private", "First?", "/model ollama:gemma3", *[f"Question {n}?" for n in range(45)],
+         "/model auto", "Last?")
+    assert {m for m, _ in fake.calls} == {"ollama:gemma3"} and len(fake.calls) == 47

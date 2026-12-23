@@ -271,11 +271,12 @@ def cmd_chat(args: argparse.Namespace) -> int:
                     f"crossvet/{routing.stronger(cv.config, decision)}"
             else:
                 retry_model = model
+            earlier = cv.private_answer([*messages, previous], thread)
             print(f"{retry_model}> ", end="", flush=True)
             pieces = []
             status.report("working")
             try:
-                for item in cv.ask_stream(retry_model, messages[-HISTORY_MESSAGES:], thread=thread, app="terminal"):
+                for item in cv.ask_stream(retry_model, messages[-HISTORY_MESSAGES:], thread=thread, app="terminal", earlier=earlier):
                     if isinstance(item, Answer):
                         print(f"\n[{item.footer()}]")
                     else:

@@ -75,6 +75,9 @@ Relayer = Callable[[str, dict[str, Any], dict[str, Any]], tuple[dict[str, Any], 
 RelayStreamer = Callable[[str, dict[str, Any], dict[str, Any]], Iterator["dict[str, Any] | Reply"]]
 
 
+STAYED = "(stayed in the private slot)"  # a record's note: nothing looked private, but it held an answer from that slot
+
+
 def usd4(amount: float) -> str:
     """Dollars to four decimals; a positive amount that would round to $0.0000 prints as <$0.0001, never as free."""
     if 0 < amount < 0.00005:
@@ -104,6 +107,14 @@ def problem(answer: Answer, wants_json: bool) -> str:
     if answer.truncated:
         return "cut off at the output limit"
     return ""
+
+
+def _all_text(message: dict[str, Any]) -> str:
+    """Return the text of a message, whatever its parts are called."""
+    content = message.get("content")
+    if isinstance(content, list):
+        return "\n".join(p["text"] for p in content if isinstance(p, dict) and isinstance(p.get("text"), str))
+    return text_of(content)
 
 
 def last_user_text(messages: list[dict[str, Any]]) -> str:
@@ -181,13 +192,14 @@ class Crossvet:
 
     def decide(self, name: str | None, messages: list[dict[str, Any]], author: str = "", *,
                sent_text: str | None = None, output_tokens: int | None = None,
-               sent: list[dict[str, Any]] | None = None, thread: str | None = None) -> routing.Decision:
+               sent: list[dict[str, Any]] | None = None, thread: str | None = None,
+               earlier: str = "") -> routing.Decision:
         """Choose a model for a request that named auto, a slot or a goal (nothing is called).
 
         ``sent_text`` is what the call will actually send when that is more than the messages (tools, web sources),
         so an ordering source is checked against the same size the per-call cap will be; ``output_tokens`` is the
         output limit it will carry (a relayed request may set its own). ``sent`` is the same for the private-text check,
-        which also recognizes this ``thread``'s answers to private requests.
+        which also recognizes this ``thread``'s answers to private requests; ``earlier`` says why it is private otherwise.
         """
         board, trusted = self._scores() if self.config.router_use == "scores" else (None, True)
         if not self._ranker_loaded:
@@ -200,32 +212,47 @@ class Crossvet:
         return routing.decide(self.config, messages, name or "auto", input_tokens=size, output_tokens=output_tokens,
                               pinned=self.lab.pinned(),
                               store=self.store, author=author, sent=sent,
-                              earlier=self._private_answer(messages, thread) if self.config.private_auto else "",
+                              earlier=(earlier or self.private_answer(messages, thread)) if self.config.private_auto else "",
                               board=board, trusted=trusted, rng=self.rng, orderer=self.orderer)
 
-    def _private_answer(self, messages: list[dict[str, Any]], thread: str | None, *, slot: bool = True) -> str:
+    def private_answer(self, messages: list[dict[str, Any]], thread: str | None, *, slot: bool = True) -> str:
         """Say so when the messages hold an answer this conversation got to a private request ("" when they do not).
 
         The private text itself may no longer be sent (a web page, an old message), but such an answer can repeat it.
-        With ``slot``, any answer from the ``private`` slot counts, also when you chose that slot yourself.
+        With ``slot``, any answer from the ``private`` slot counts, also when you chose that slot yourself. An answer is
+        known by its tool calls' ids or by its text; a short one ("OK") only together with its question.
         """
-        texts = [text_of(m.get("content")) for m in messages if m.get("role") == "assistant"]
-        if not thread or not any(texts):
+        said = [m for m in messages if m.get("role") == "assistant"]
+        if not thread or not said:
             return ""
+        texts = {_all_text(m).split("\n\n[crossvet: ")[0].strip() for m in said}  # the server's /retry adds a footer
+        asked = {_all_text(m).strip() for m in messages if m.get("role") == "user"}
+        ids = {str(c.get("id")) for m in said for c in m.get("tool_calls") or [] if isinstance(c, dict) and c.get("id")}
         with self.lock:
-            rows = self.store.db.execute("SELECT id, content, meta FROM turns WHERE thread = ? AND role = 'assistant'", (thread,)).fetchall()
+            rows = self.store.db.execute(
+                "SELECT a.id, a.content, a.meta, q.content question FROM turns a LEFT JOIN turns q ON q.id = a.id - 1 "
+                "WHERE a.thread = ? AND a.role = 'assistant' ORDER BY a.id DESC", (thread,)).fetchall()
+            chosen = {r["turn_id"] for r in self.lab.db.execute(
+                "SELECT turn_id FROM decisions WHERE thread = ? AND slot = 'private'", (thread,)).fetchall()} if slot else set()
+        everything = "\0".join(texts)
         for row in rows:
+            meta = json.loads(row["meta"] or "{}")
+            if not (meta.get("private") or row["id"] in chosen or (slot and meta.get("stayed_private"))):
+                continue
             answer = row["content"].strip()
-            if answer and any(answer in text for text in texts) and (
-                    json.loads(row["meta"] or "{}").get("private")
-                    or slot and (self.lab.decision(turn_id=row["id"]) or {}).get("slot") == "private"):
+            same = answer in texts or (len(answer) >= 20 and answer in everything)
+            if ids.intersection(meta.get("calls") or []) or (
+                    answer and same and (len(answer) >= 20 or (row["question"] or "").strip() in asked)):
                 return "an answer to a private request, in an earlier message"
         return ""
 
     def _note_private(self, sent: list[dict[str, Any]], messages: list[dict[str, Any]], model: str, thread: str | None) -> str:
         """Return what made a request look private, for its record; judging and citation checks read it later."""
-        slot = model not in self.config.slot_models("private")  # staying in the slot you chose is not private by itself
-        return routing.private_in(sent) or self._private_answer(messages, thread, slot=slot)
+        found = routing.private_in(sent) or self.private_answer(messages, thread, slot=False)
+        if found or not self.private_answer(messages, thread):
+            return found
+        # staying in the slot you chose is not private by itself, but going back to auto afterwards is
+        return STAYED if model in self.config.slot_models("private") else "an answer from the private slot, in an earlier message"
 
     def _scores(self) -> tuple[dict[str, Any], bool]:
         """Return the leaderboard and whether the judge is trusted, kept for five minutes."""
@@ -244,21 +271,21 @@ class Crossvet:
         return list(decision.ladder)  # routing.decide already keeps only the models escalation may try
 
     def _auto_stream(self, name: str, messages: list[dict[str, Any]], thread: str, app: str,
-                     grounding: Any = None) -> Iterator[str | Answer]:
+                     grounding: Any = None, earlier: str = "") -> Iterator[str | Answer]:
         sent = sent_text = None
         if grounding is not None:  # the web sources go into the prompt, so they count toward the cap
             from crossvet import serpvet
 
             sent = serpvet.grounded_messages(messages, grounding)
             sent_text = json.dumps(sent, default=str)
-        decision = self.decide(name, messages, sent_text=sent_text, sent=sent, thread=thread)
+        decision = self.decide(name, messages, sent_text=sent_text, sent=sent, thread=thread, earlier=earlier)
         tries, steps = self._tries(decision), []
         for i, model in enumerate(tries):
             last = i == len(tries) - 1
             held: list[str] = []  # JSON answers are held back until they are checked
             started, answer = False, None
             try:
-                for item in self.ask_stream(model, messages, thread=thread, app=app, grounding=grounding):
+                for item in self.ask_stream(model, messages, thread=thread, app=app, grounding=grounding, earlier=earlier):
                     if isinstance(item, Answer):
                         answer = item
                     elif decision.wants_json:
@@ -286,15 +313,16 @@ class Crossvet:
     # --- asking ---
 
     def ask_stream(self, model_name: str | None, messages: list[dict[str, Any]], *, thread: str | None = None,
-                   app: str = "api", grounding: Any = None) -> Iterator[str | Answer]:
+                   app: str = "api", grounding: Any = None, earlier: str = "") -> Iterator[str | Answer]:
         """Stream the answer: each piece of text, then the logged :class:`Answer`.
 
         A named model answers, or Crossvet chooses when the name is auto, a slot or a goal. With ``grounding``
         (a :class:`crossvet.serpvet.Grounding`), the web sources go into the prompt as quoted, untrusted text and the
-        turn log keeps which sources were used.
+        turn log keeps which sources were used. ``earlier`` says why the request is private when its messages no longer
+        show it (``/retry`` leaves the answer out).
         """
         if routing.is_auto(model_name):
-            yield from self._auto_stream(str(model_name), messages, thread or new_thread(), app, grounding)
+            yield from self._auto_stream(str(model_name), messages, thread or new_thread(), app, grounding, earlier)
             return
         model = self.config.resolve(model_name)
         sent = messages
@@ -317,13 +345,13 @@ class Crossvet:
         if reply is None:
             raise providers.ProviderError(f"{model} returned no answer")
         yield self._log(model, last_user_text(messages), reply, thread, app, grounding=grounding,
-                        private=self._note_private(sent, messages, model, thread))
+                        private=self._note_private(sent, messages, model, thread) or earlier)
 
     def ask(self, model_name: str | None, messages: list[dict[str, Any]], *, thread: str | None = None,
-            app: str = "api", grounding: Any = None) -> Answer:
+            app: str = "api", grounding: Any = None, earlier: str = "") -> Answer:
         """Ask the named model and return the whole :class:`Answer`."""
         answer = None
-        for item in self.ask_stream(model_name, messages, thread=thread, app=app, grounding=grounding):
+        for item in self.ask_stream(model_name, messages, thread=thread, app=app, grounding=grounding, earlier=earlier):
             if isinstance(item, Answer):
                 answer = item
         assert answer is not None  # noqa: S101 - ask_stream always ends with an Answer
@@ -476,7 +504,7 @@ class Crossvet:
         text = last_user_text(messages)
         chosen = (model or "").strip().lower() == "crossvet/private"
         if classify.classify(text).kind != "fresh" or (self.config.private_auto and (
-                routing.private_in(messages) or self._private_answer(messages, thread, slot=not chosen))):
+                routing.private_in(messages) or self.private_answer(messages, thread, slot=not chosen))):
             return None  # nothing from a private conversation is put into a web search nobody asked for
         try:
             g = self.ground(query=text[:300])
@@ -492,15 +520,19 @@ class Crossvet:
         cost = reply.cost if reply.cost is not None else self.config.cost(model, reply.input_tokens, reply.output_tokens)
         answer = Answer(text=reply.text, model=model, thread=thread, input_tokens=reply.input_tokens,
                         output_tokens=reply.output_tokens, cost=cost, seconds=reply.seconds, truncated=reply.truncated,
-                        stop=reply.stop, served_by=reply.served_by, tool_calls=reply.tool_calls, dropped=reply.dropped, private=private)
+                        stop=reply.stop, served_by=reply.served_by, tool_calls=reply.tool_calls, dropped=reply.dropped, private="" if private == STAYED else private)
         shown = reply.text or ("(tool calls: " + ", ".join(str((c.get("function") or {}).get("name", "?"))
                                                            for c in reply.tool_calls) + ")" if reply.tool_calls else "")
         meta = {"input_tokens": reply.input_tokens, "output_tokens": reply.output_tokens, "seconds": reply.seconds,
-                "served_by": reply.served_by, "stop": reply.stop, "private": private}
+                "served_by": reply.served_by, "stop": reply.stop, "private": "" if private == STAYED else private}
+        if private == STAYED:
+            meta["stayed_private"] = True
         if reply.first_piece_seconds is not None:
             meta["first_piece_seconds"] = reply.first_piece_seconds
         if reply.dropped:
             meta["dropped"] = reply.dropped
+        if reply.tool_calls:
+            meta["calls"] = [str(c["id"]) for c in reply.tool_calls if c.get("id")]
         if grounding is not None:
             answer.grounding = grounding
             meta["serpvet"] = grounding.as_meta()

@@ -147,7 +147,7 @@ def retry(cv: Crossvet, messages: list[dict[str, Any]], requested: str, thread: 
         name = "crossvet/best" if (decision or {}).get("slot") == "strong" else f"crossvet/{slot}"
     else:
         name = chosen_model(messages[:-1], requested)
-    answer = cv.ask(name, earlier, thread=thread, app="retry")
+    answer = cv.ask(name, earlier, thread=thread, app="retry", earlier=cv.private_answer(messages, thread))
     return f"{answer.text}\n\n[crossvet: {answer.footer()}]"
 
 

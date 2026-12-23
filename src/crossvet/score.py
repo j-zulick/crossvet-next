@@ -182,6 +182,7 @@ def shadow(cv: Crossvet, limit: int = 10) -> str:
                              "(SELECT 1 FROM scores x WHERE x.shadow_of = s.turn_id) ORDER BY s.id DESC LIMIT ?",
                              (limit * 10,)).fetchall()
     done = good_enough = 0
+    note = ""
     for row in rows:
         if not sampled(row["turn_id"], cv.config.score_shadow_sample, salt="shadow") or _cap_left(cv) <= 0:
             continue
@@ -193,7 +194,8 @@ def shadow(cv: Crossvet, limit: int = 10) -> str:
         if not _may_share(cv, row["turn_id"], turn["author"], row["model"], turn["question"], turn["content"], turn["meta"]):
             continue  # judged by an earlier version or under other settings
         if cv.config.private_auto and cheap in cv.config.slot_models("private"):
-            return f"{cheap} is in the private slot, so its answers are not judged: set [score] shadow_model to another model."
+            note = f" {cheap} is in the private slot, so its answers are not judged: set [score] shadow_model to another model."
+            break
         try:
             answer = cv.ask(cheap, [{"role": "user", "content": turn["question"]}], app="shadow")
             if looks_private(answer.text, yours=False):
@@ -210,7 +212,7 @@ def shadow(cv: Crossvet, limit: int = 10) -> str:
         good_enough += verdict["score"] >= row["score"]
         if done >= limit:
             break
-    return f"{done} shadow answer(s) judged; the cheaper model did as well as the original on {good_enough}."
+    return f"{done} shadow answer(s) judged; the cheaper model did as well as the original on {good_enough}.{note}"
 
 
 def calibration(cv: Crossvet) -> dict[str, Any]:
