@@ -35,8 +35,8 @@ Shortened: the typed lines sit next to the answers and the `/cost` table is summ
 ## Quick start
 
 ```bash
-uv tool install "git+https://github.com/j-zulick/crossvet-next@v1.0.2"
-crossvet --version      # crossvet 1.0.2
+uv tool install "git+https://github.com/j-zulick/crossvet-next@v1.0.3"
+crossvet --version      # crossvet 1.0.3
 crossvet demo           # offline, no keys: 10 passing checks
 crossvet claim --schema # the claim input schema
 ```
@@ -67,11 +67,28 @@ If a step fails, `crossvet doctor` says what is missing (a key, a model no key c
 | **Claude Code** | `claude mcp add --scope user crossvet -- crossvet mcp` | Ask it to use `ask_model` with the model you want |
 | **Codex** | `codex mcp add crossvet -- crossvet mcp` | The same |
 | **Cursor** | `crossvet start --no-serve` prints the `~/.cursor/mcp.json` entry | The same |
-| **T3 Code** | A `crossvet` entry under `mcpServers` in `~/.t3/userdata/settings.json` that runs `crossvet mcp` ([guide](integrations/t3/README.md), verified on T3 Code 0.1.15) | The same |
+| **T3 Code** | `crossvet start --no-serve` prints the `~/.t3/userdata/settings.json` entry ([guide](integrations/t3/README.md), verified on T3 Code 0.1.15) | The same |
 
 A model is named `provider:model` (`anthropic:claude-opus-5-5`, `openai:gpt-6.1-sol`, `google:...`, `xai:...`, `openrouter:vendor/model`, `ollama:...`) or by a short name you set. A request that names no model goes to your `default_model`. In any of these chats, typed as a whole message: `/model NAME`, `/models`, `/cost`.
 
 To keep the server running, `crossvet service install` starts it at login (launchd on macOS, systemd on Linux); on a server, use the `Dockerfile` and `compose.yaml` ([docs/DEPLOY.md](docs/DEPLOY.md)).
+
+## Built with two forks: T3 Code and BlockRun's router-core
+
+Two things come from open-source projects instead of being rebuilt here: a desktop app, and a second way to rank models. Both projects are kept as forks on this account:
+
+- **[T3 Code](https://github.com/pingdotgg/t3code), a desktop app for coding agents** ([fork](https://github.com/j-zulick/t3code)). T3 Code starts `crossvet mcp` from its settings, so you use Crossvet's tools inside it. One settings entry is all it takes, in the official app too: [set it up](integrations/t3/README.md).
+- **[BlockRun's router-core](https://github.com/BlockRunAI/router-core), a model router** ([fork](https://github.com/j-zulick/router-core)). Turn it on, and it may reorder the models Crossvet's own rules chose for `auto`; it can't add one. It runs on your computer with no key and no charge, and is off by default: [turn it on](docs/BLOCKRUN.md).
+
+See both work, with no key and no model call. You need git, [uv](https://docs.astral.sh/uv/) and Node 20.19 or later:
+
+```bash
+git clone https://github.com/j-zulick/crossvet-next.git && cd crossvet-next
+uv sync
+uv run python docs/examples/two-forks/demo_forks.py   # 17 passing checks
+```
+
+[What the demo shows, and a recorded run](docs/examples/two-forks/README.md). Credits and licenses: [NOTICES.md](NOTICES.md).
 
 ## What you can count on
 
@@ -97,27 +114,6 @@ The guide, with real runs and benchmark results: [Routing and evaluation](docs/R
 
 With [SerpVet](https://github.com/j-zulick/serpvet) set up (`SERPVET_URL`, `SERPVET_TOKEN`), `/web QUESTION` and `/read URL` in `crossvet chat`, `crossvet ask --web` and the model suffix `:web` (`auto:web`, `sonnet:web`) put numbered web sources in the prompt as quoted, untrusted text and list them under the answer; agents get `web_search`, `read_page`, `research` and `verify_quote` over MCP. Off by default; nothing else changes. [docs/SERPVET.md](docs/SERPVET.md)
 
-## Built with two forks: T3 Code and BlockRun's router-core
-
-Crossvet works with two open-source projects, each kept as a fork on this account:
-
-| Fork | What Crossvet does with it |
-|---|---|
-| [j-zulick/t3code](https://github.com/j-zulick/t3code) (unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code)) | The T3 Code desktop app starts `crossvet mcp` as an MCP server from its settings ([integrations/t3](integrations/t3/README.md)). The fork's [`crossvet-mcp-example`](https://github.com/j-zulick/t3code/tree/crossvet-mcp-example) branch adds a test showing that T3 passes an MCP server's arguments through, plus a docs example. Crossvet contains no T3 Code code. |
-| [j-zulick/router-core](https://github.com/j-zulick/router-core) (fork of [BlockRun's router-core](https://github.com/BlockRunAI/router-core)) | The opt-in ranker (`[router] ranker = "blockrun"`): router-core, pinned at `c3be611`, may reorder only the models Crossvet's own rules chose, and Crossvet checks the build's hash before each use. Off by default; no network, key or cost. [docs/BLOCKRUN.md](docs/BLOCKRUN.md) |
-
-See both in one command, with no key and no model call. It needs git and Node 20.19 or later, and runs from a clone of this repository:
-
-```bash
-git clone https://github.com/j-zulick/crossvet-next.git && cd crossvet-next
-uv sync
-uv run python docs/examples/two-forks/demo_forks.py   # 17 passing checks
-```
-
-[What it shows, and a recorded run](docs/examples/two-forks/README.md).
-
-Credits and licenses: [NOTICES.md](NOTICES.md).
-
 ## Tested with real API calls
 
 `tests/live/` calls the real APIs (`CROSSVET_LIVE=1 uv run pytest tests/live`). The [run of 2026-12-03](docs/live-runs/2026-12-03-v3.9.0.md) on 3.9.0 passed all 36 checks with OpenAI, Anthropic, Google and Langfuse keys and a SerpVet token, for **$0.075**: the 3.7.0 checks, Gemini 3.7 Flash, and four checks against a real SerpVet (status, an open-engine search, reading a page, a research job with a quote check). The first [grounded benchmark](docs/benchmarks/2026-12-03-web/README.md) is in the same run. For the one-chat path:
@@ -131,7 +127,7 @@ The checks for routing, review and scoring in the same run are listed in the [gu
 
 ## Project layout
 
-About 8,700 lines of Python in 28 modules, with 446 offline tests (some built from replies recorded from the real APIs) and 36 live ones. Three dependencies (httpx, the MCP Python SDK, python-dotenv); Python 3.11 to 3.15.
+About 8,700 lines of Python in 28 modules, with 448 offline tests (some built from replies recorded from the real APIs) and 36 live ones. Three dependencies (httpx, the MCP Python SDK, python-dotenv); Python 3.11 to 3.15.
 
 | File | What it does |
 |---|---|

@@ -5,7 +5,7 @@ One chat, any model. You name the model, or name `auto` and Crossvet chooses one
 - [Naming a model](#naming-a-model)
 - [Letting Crossvet choose: auto](#letting-crossvet-choose-auto)
 - [Hermes and other OpenAI-style apps](#hermes-and-other-openai-style-apps)
-- [Claude Code, Codex and Cursor (MCP)](#claude-code-codex-and-cursor-mcp)
+- [Claude Code, Codex, Cursor and T3 Code (MCP)](#claude-code-codex-cursor-and-t3-code-mcp)
 - [The terminal](#the-terminal)
 - [Agents and tools](#agents-and-tools)
 - [Costs and caps](#costs-and-caps)
@@ -96,14 +96,14 @@ Typed as the whole message, these work in any app and call no model. Crossvet le
 
 Each response carries a `crossvet` block with the model, the cost, the conversation id, the turn id, any `dropped` request fields, and the `decision` when Crossvet chose. Send `x-crossvet-thread` to set the conversation id yourself, and `x-crossvet-app` to name the app in the log.
 
-## Claude Code, Codex and Cursor (MCP)
+## Claude Code, Codex, Cursor and T3 Code (MCP)
 
 ```bash
 claude mcp add --scope user crossvet -- crossvet mcp     # Claude Code, every project
 codex mcp add crossvet -- crossvet mcp                   # Codex
 ```
 
-Cursor: `crossvet start --no-serve` prints the entry for `~/.cursor/mcp.json`, with the full path to `crossvet` so Cursor finds it.
+Cursor: `crossvet start --no-serve` prints the entry for `~/.cursor/mcp.json`, with the full path to `crossvet` so Cursor finds it. It prints the entry for T3 Code's `~/.t3/userdata/settings.json` too ([guide](../integrations/t3/README.md)).
 
 | Tool | What it does |
 |---|---|

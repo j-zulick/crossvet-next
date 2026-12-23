@@ -12,6 +12,7 @@ crossvet service uninstall
 - **macOS:** launchd agents in `~/Library/LaunchAgents` (`com.github.j-zulick.crossvet.plist`, and `.weekly.plist`), logs in `~/Library/Logs/crossvet.log` and `crossvet-weekly.log`.
 - **Linux:** systemd user units in `~/.config/systemd/user` (`crossvet.service`, and `crossvet-weekly.service` with a timer).
 - The server listens on 127.0.0.1 only. Keys come from `~/.config/crossvet/.env`, settings from `~/.config/crossvet/crossvet.toml`, so the service sees what `crossvet start` sees.
+- **Weekly job on Linux, installed with 1.0.2 or earlier:** it never ran, because systemd refused its file. After upgrading, run `crossvet service install --weekly` again to replace it. To run it once now: `systemctl --user start crossvet-weekly.service`.
 - Weekly reports are kept in `~/.local/share/crossvet/weekly/<date>.json`. `tune auto` changes nothing unless `[router] auto_tune = true`, and `score run` judges nothing unless `[score] enabled = true`.
 - `--no-load` writes the files without starting anything, so you can read them first.
 
@@ -23,7 +24,7 @@ Upgrading the tool does not restart a service that is already running, so compar
 
 ```bash
 crossvet --version          # the version that is installed
-crossvet service status     # the version that is answering: "server: answering on 127.0.0.1:8787 (Crossvet 1.0.2)"
+crossvet service status     # the version that is answering: "server: answering on 127.0.0.1:8787 (Crossvet 1.0.3)"
 ```
 
 If the service still answers with the old version, reinstall it so that it starts again, then check once more:
@@ -56,7 +57,7 @@ CI builds the image on every pull request and checks it with [`tests/container/s
 ### After an upgrade: which version is the container running?
 
 ```bash
-curl -s http://127.0.0.1:8787/health     # {"status":"ok","version":"1.0.2"}; no token needed
+curl -s http://127.0.0.1:8787/health     # {"status":"ok","version":"1.0.3"}; no token needed
 docker compose exec crossvet crossvet --version
 ```
 

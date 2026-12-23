@@ -53,11 +53,13 @@ HISTORY_MESSAGES = 40  # the terminal chat sends at most this many earlier messa
 # --- what to paste into each app ---
 
 def app_settings(host: str, port: int, token: str) -> str:
-    """Return the settings for Hermes, Cursor, Claude Code and Codex."""
+    """Return the settings for Hermes, Claude Code, Codex, Cursor and T3 Code."""
     base = f"http://{host}:{port}/v1"
     command = shutil.which("crossvet") or "crossvet"
     key = "the value of CROSSVET_TOKEN" if token else "any text (not checked on this computer)"
     cursor = json.dumps({"mcpServers": {"crossvet": {"command": command, "args": ["mcp"]}}}, indent=2)
+    t3 = json.dumps({"mcpServers": {"crossvet": {"enabled": True, "transport": {
+        "type": "stdio", "command": command, "args": ["mcp"], "env": []}}}})
     return f"""Hermes, or any app with an OpenAI-compatible provider (keep `crossvet start` running):
   base URL   {base}
   API key    {key}
@@ -69,6 +71,8 @@ Claude Code:  claude mcp add --scope user crossvet -- {command} mcp
 Codex:        codex mcp add crossvet -- {command} mcp
 Cursor:       add to ~/.cursor/mcp.json
 {cursor}
+T3 Code:      add to ~/.t3/userdata/settings.json
+{t3}
 The MCP tools: list_models, ask_model(request, model), recent_turns.
 """
 
@@ -973,9 +977,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("backup", help="copies of the log and the lab file, with SHA-256 sums")
     p.add_argument("folder")
     p.set_defaults(func=cmd_backup)
-    p = sub.add_parser("restore", help="put a backup back (checks the sums first)")
+    p = sub.add_parser("restore", help="put a backup of the log and the lab file (notes, ratings) back; checks the sums first")
     p.add_argument("folder")
-    p.add_argument("--force", action="store_true", help="replace a log that has turns")
+    p.add_argument("--force", action="store_true", help="replace what is there: turns, notes, ratings and the other lab records (it does not merge)")
     p.set_defaults(func=cmd_restore)
     p = sub.add_parser("prune", help="drop old kept reasoning and finished handoffs (never turns)")
     p.add_argument("--days", type=float, default=30)
