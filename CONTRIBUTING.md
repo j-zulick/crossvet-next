@@ -25,7 +25,7 @@ CROSSVET_LIVE=1 uv run pytest tests/live -q -rs   # real API calls with your key
 ## Publishing and releasing
 Maintainers follow these steps; contributors don't need them for a pull request.
 - **Check first.** Before publishing, check the default branch, open pull requests, tags, releases, release assets and workflow triggers. If the result already exists, verify it and report its URL instead of making it again.
-- **Docs-only changes** go to the default branch through normal review. A release is cut when it is asked for or when distribution needs one: a version change in `pyproject.toml` on `main` starts the release workflow. Published tags are never moved or reused. If a write times out, read the remote state before retrying.
+- **Docs-only changes** go to the default branch through normal review. A release is cut when it is asked for or when distribution needs one: a push to `main` releases the version in `pyproject.toml` if it has no release yet and `docs/releases/v<version>.md` exists, once the tests and the build pass. Published tags are never moved or reused. If a write times out, read the remote state before retrying.
 - **Check the candidate you deliver.** Run the required checks above on that exact commit, then follow the user's path: open the rendered docs or demo, or install and run the published wheel when the change is a release.
 - **Public examples** lead with the user, their decision and a working result. Recordings, fixtures and measured results are labeled as such (`crossvet demo` labels its recorded answers), every claim links its evidence, upstream credit stays, and public files and assets are checked for credentials and private material before they ship.
 
