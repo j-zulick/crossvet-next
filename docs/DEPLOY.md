@@ -30,10 +30,11 @@ If the service still answers with the old version, reinstall it so that it start
 
 ```bash
 crossvet service uninstall && crossvet service install     # add --weekly if you use the Monday job
+sleep 5                                                    # it needs a few seconds to start
 crossvet service status
 ```
 
-On Linux, `crossvet service install` alone leaves a running server as it is. Your settings, log and notes are not touched. If you use another port, add `--port` to `install` and to `status`.
+If it says `not answering`, wait a little and run `crossvet service status` again. On Linux, `crossvet service install` alone leaves a running server as it is. Your settings, log and notes are not touched. If you use another port, add `--port` to `install` and to `status`.
 
 ## On a server (a droplet, a home server, Komodo)
 
@@ -59,7 +60,7 @@ curl -s http://127.0.0.1:8787/health     # {"status":"ok","version":"1.0.2"}; no
 docker compose exec crossvet crossvet --version
 ```
 
-Both ask the running container. `docker compose build` alone does not replace it: if you still see the old version, run `docker compose up -d` and check again. Coming from 1.0.1 or earlier, back up first, as below.
+Both ask the running container. If you still see the old version, the container was not replaced. **Coming from 1.0.1 or earlier, follow the next section instead of this step: it backs up first.** Otherwise run `git pull && docker compose build && docker compose up -d`, wait a few seconds until the server has started, and check again.
 
 ### Upgrading a container from 1.0.1 or earlier
 
@@ -97,7 +98,7 @@ docker compose exec -e CROSSVET_DB=/tmp/look/chat.db -e CROSSVET_LAB_DB=/tmp/loo
 `log` shows at most the latest 50 turns. Then choose:
 
 - **The backup has no notes either.** There is nothing to restore. Notes that were only in a container that has been replaced cannot be recovered.
-- **You want the backup's history.** Restore it. This replaces the volume's turns as well as its notes, including any turns since the upgrade; it does not merge them. Without `--force` it refuses, because the log has turns. Stop sending requests and keep a copy of what is there first:
+- **You want the backup's history.** Restore it. This replaces the volume's turns as well as its notes, including any turns since the upgrade; it does not merge them. Without `--force` it refuses, because the log has turns. Stop sending requests, then run the first line once: it keeps a copy of what is there, and running it again would overwrite that copy with the restored history.
 
   ```bash
   docker compose exec crossvet crossvet backup /data/volume-before-restore && docker compose exec crossvet crossvet restore --force /data/before-1.0.2
@@ -108,4 +109,4 @@ docker compose exec -e CROSSVET_DB=/tmp/look/chat.db -e CROSSVET_LAB_DB=/tmp/loo
   To undo it, run `docker compose exec crossvet crossvet restore --force /data/volume-before-restore`.
 - **You want to keep the volume's turns.** Do not restore. Save the notes you need again, one at a time; they get today's date: `docker compose exec crossvet crossvet note "the text of the note"`. Ratings and the backup's own turns stay in the backup.
 
-If `.env` sets `CROSSVET_LAB_DB` to a path outside `/data`, notes are lost each time the container is replaced, on any version. Before anything else, run `docker compose exec crossvet crossvet backup /data/notes-outside`. Then empty that line, run `docker compose up -d` and check `crossvet notes`. If there are still none, run `docker compose exec crossvet crossvet restore --force /data/notes-outside`.
+If `.env` sets `CROSSVET_LAB_DB` to a path outside `/data`, notes are lost each time the container is replaced, on any version. Stop sending requests, then run `docker compose exec crossvet crossvet backup /data/notes-outside`. Then empty that line, run `docker compose up -d` and check `crossvet notes`. If there are still none, run `docker compose exec crossvet crossvet restore --force /data/notes-outside`. If there are some, they are older notes from the volume, and restoring would replace them: look in a copy of `/data/notes-outside` and choose, as above.
