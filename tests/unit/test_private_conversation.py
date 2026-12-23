@@ -185,6 +185,17 @@ def test_the_citation_check_keeps_a_private_answer_from_another_vendor(make, fak
     assert len(rows) == 1 and rows[0].support == "unreviewed" and "the answer is private" in rows[0].error
 
 
+@pytest.mark.parametrize("model,text,why", [("ollama:gemma3", "Prices fell.", "the answer is private"),
+                                            ("sonnet", f"Prices fell. Key: {KEY}", "the page is private")])
+def test_the_citation_check_sends_nothing_private_when_you_name_the_model_that_answers(make, fake, monkeypatch, model, text, why):
+    monkeypatch.setenv("SERPVET_URL", "https://serpvet.example")
+    monkeypatch.setenv("SERPVET_TOKEN", "t" * 20)
+    cv = make(slots=LOCAL)
+    fake.on("ollama:gemma3", "Prices fell [1].").on("anthropic:claude-sonnet-5-5", "Prices fell [1].")
+    rows = evidence.check_answer(cv, cv.ask(model, [NEXT], grounding=page(text)))
+    assert len(fake.calls) == 1 and why in rows[0].error
+
+
 def test_answers_from_a_private_conversation_are_never_judged(make, fake):
     cv = make(slots=LOCAL, score={"enabled": True, "sample": 1.0})
     fake.on("ollama:gemma3", "Offer them $31,000.")
@@ -223,6 +234,14 @@ def test_the_terminal_chat_stays_private_after_the_private_text_is_no_longer_sen
          "/model sonnet", "Name one truck.", "/model auto", "/new", "Name one truck.")
     assert [m for m, _ in fake.calls[:4]] == ["ollama:gemma3"] * 3 + ["anthropic:claude-sonnet-5-5"]
     assert fake.calls[4][0] != "ollama:gemma3" and "3 March" not in json.dumps(fake.calls[4][1])
+
+
+def test_a_private_slot_you_choose_still_searches_by_itself_for_a_first_question(make, fake, monkeypatch):
+    cv, searched = make(slots=LOCAL), []
+    monkeypatch.setattr(cv, "auto_grounding", lambda m: searched.append(m[-1]["content"]))
+    fake.on("ollama:gemma3", "Fine.")
+    chat(monkeypatch, cv, "/model crossvet/private", "One?", "Two?", "/model auto", "Three?")
+    assert searched == ["One?", "Two?"]
 
 
 @pytest.mark.parametrize("retry", ["/retry", "/retry stronger"])

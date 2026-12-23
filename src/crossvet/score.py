@@ -95,7 +95,8 @@ def candidates(cv: Crossvet, limit: int, since: float = 0.0) -> list[dict[str, A
         if row["turn"] in done or (apps and row["app"] not in apps) or looks_private(row["question"]) \
                 or looks_private(row["answer"], yours=False):
             continue
-        if (cv.lab.decision(turn_id=row["turn"]) or {}).get("slot") == "private":  # an earlier message was private
+        if (cv.config.private_auto and row["model"] in cv.config.slot_models("private")) \
+                or (cv.lab.decision(turn_id=row["turn"]) or {}).get("slot") == "private":  # an earlier message was private
             continue
         out.append(dict(row))
         if len(out) >= limit:

@@ -264,8 +264,9 @@ def check_answer(cv: Crossvet, answer: Answer, *, judge: str = "", max_checks: i
         return []
     by_n = {s.n: s for s in g.sources}
     client = cv.serpvet()
-    private = not judge and cv.config.private_auto and (
-        (answer.decision or {}).get("slot") == "private" or bool(looks_private(answer.text, yours=False)))
+    guarded = not judge and cv.config.private_auto  # nobody named the checker, so nothing private may reach it
+    private = guarded and ((answer.decision or {}).get("slot") == "private" or answer.model in cv.config.slot_models("private")
+                           or bool(looks_private(answer.text, yours=False)))
     checker = cv.config.resolve(judge) if judge else "" if private else cheap_other_vendor(cv, answer.model)
     pages: dict[int, str] = {}
     out: list[CheckedCitation] = []
@@ -282,9 +283,12 @@ def check_answer(cv: Crossvet, answer: Answer, *, judge: str = "", max_checks: i
                     row.error = str(exc)[:200]
                     out.append(row)
                     continue
+            if private or (guarded and looks_private(pages[n], yours=False, words=False)):
+                row.error = f"not checked: the {'answer' if private else 'page'} is private, and the check would send it to another vendor"
+                out.append(row)
+                continue
             if not checker:
-                row.error = ("not checked: the answer is private, and the check would send it to another vendor" if private else
-                             "no model from another vendor to judge the citation")
+                row.error = "no model from another vendor to judge the citation"
                 out.append(row)
                 continue
             body = pages[n][:serpvet.PAGE_CHARS].replace("<<<", "‹‹‹").replace(">>>", "›››")

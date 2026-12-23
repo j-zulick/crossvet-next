@@ -294,7 +294,7 @@ def cmd_chat(args: argparse.Namespace) -> int:
             messages.append({"role": "assistant", "content": "".join(pieces)})
             continue
         messages.append({"role": "user", "content": line})
-        kept = _kept_private(cv, model, thread) == "crossvet/private"
+        kept = _kept_private(cv, model, thread) != model  # a chat kept private is not searched for by itself
         grounding = None if kept else cv.auto_grounding(messages[-HISTORY_MESSAGES:])
         if _chat_answer(cv, model, messages, thread, grounding):
             last_grounding = grounding
