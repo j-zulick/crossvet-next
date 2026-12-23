@@ -33,17 +33,47 @@ def test_linux_units_escape_what_systemd_expands(monkeypatch):
     monkeypatch.setattr(service, "system", lambda: "linux")
     monkeypatch.setattr(service, "binary", lambda: "/usr/bin/crossvet")
     files = {p.name: text for p, text in service.units(8787, weekly=True).items()}
-    assert "ExecStart=/usr/bin/crossvet serve --host 127.0.0.1 --port 8787" in files["crossvet.service"]
+    assert 'ExecStart=/bin/sh -c "exec /usr/bin/crossvet serve --host 127.0.0.1 --port 8787"' in files["crossvet.service"]
     assert "$$(date +%%F)" in files["crossvet-weekly.service"] and "OnCalendar=Mon" in files["crossvet-weekly.timer"]
 
 
+ODD_NAMES = ["plain", "with space", "it's", 'say "hi"', "back\\slash", "100%done", "a $HOME b", "semi;colon", "caf\u00e9"]
+
+
+@pytest.fixture(params=ODD_NAMES)
+def odd_place(request, monkeypatch, tmp_path):
+    """A home folder and a ``crossvet`` command inside a folder with an awkward name; the command prints its arguments."""
+    home = tmp_path / request.param
+    exe = home / "bin" / "crossvet"
+    exe.parent.mkdir(parents=True)
+    exe.write_text('#!/bin/sh\necho "$@"\n')
+    exe.chmod(0o755)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setattr(service, "binary", lambda: str(exe))
+    return home
+
+
 @pytest.mark.skipif(not shutil.which("systemd-analyze"), reason="needs systemd")
-def test_systemd_accepts_the_weekly_job(monkeypatch, tmp_path):
+def test_systemd_accepts_the_units_whatever_the_folder_is_called(odd_place, monkeypatch, tmp_path):
     monkeypatch.setattr(service, "system", lambda: "linux")
-    unit = tmp_path / "crossvet-weekly.service"
-    unit.write_text({p.name: text for p, text in service.units(8787, weekly=True).items()}[unit.name])
-    done = subprocess.run(["systemd-analyze", "verify", "--man=no", str(unit)], capture_output=True, text=True, check=False)
-    assert "Failed to resolve" not in done.stderr and "bad unit file" not in done.stderr, done.stderr
+    for name, text in {p.name: text for p, text in service.units(8787, weekly=True).items()}.items():
+        if not name.endswith(".service"):
+            continue
+        unit = tmp_path / name
+        unit.write_text(text)
+        done = subprocess.run(["systemd-analyze", "verify", "--man=no", str(unit)], capture_output=True, text=True, check=False)
+        for problem in ("Failed to resolve", "bad unit file", "not executable", "gnoring", "not absolute", "nbalanced"):
+            assert problem not in done.stderr, done.stderr
+
+
+def test_the_weekly_job_writes_its_report_whatever_the_folder_is_called(odd_place, monkeypatch):
+    monkeypatch.setattr(service, "system", lambda: "macos")  # launchd gets the shell line as it is, so it can be run here
+    weekly = next(text for p, text in service.units(8787, weekly=True).items() if "weekly" in p.name)
+    done = subprocess.run(plistlib.loads(weekly.encode())["ProgramArguments"], capture_output=True, text=True, check=False)
+    assert done.returncode == 0 and not done.stderr, done.stderr
+    assert done.stdout.splitlines() == ["score run --limit 50", "tune auto"]
+    report, = (odd_place / ".local/share/crossvet/weekly").iterdir()
+    assert report.suffix == ".json" and report.read_text() == "report --week --json\n"
 
 
 def test_install_without_loading_then_uninstall(mac, capsys):
