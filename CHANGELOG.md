@@ -4,6 +4,9 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+### Docs
+- docs/DEPLOY.md says how to check which version is running after an upgrade, for the login service and for the container, and what to do when the container's volume has turns but no notes.
+
 ## [1.0.2] - 2026-12-22
 
 ### Fixed
