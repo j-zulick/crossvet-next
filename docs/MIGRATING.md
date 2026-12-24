@@ -1,12 +1,12 @@
 # Moving to Crossvet 3
 
-This repository continues the earlier [j-zulick/crossvet](https://github.com/j-zulick/crossvet) (2.x and 3.x). Its 1.0.x releases come after the last 3.x release, 3.11.1, and keep everything below; the install line installs 1.0.9.
+This repository continues the earlier [j-zulick/crossvet](https://github.com/j-zulick/crossvet) (2.x and 3.x). Its 1.0.x releases come after the last 3.x release, 3.11.1, and keep everything below; the install line installs 1.0.10.
 
 ## From 2.x
 
 Nothing you use changes. A model you name answers exactly as before, every command, MCP tool, setting and environment variable keeps working, and your log opens unchanged. What 3.0 adds is opt-in:
 
-1. Install: `uv tool install --force "git+https://github.com/j-zulick/crossvet-next@v1.0.9"`.
+1. Install: `uv tool install --force "git+https://github.com/j-zulick/crossvet-next@v1.0.10"`.
 2. Optional: name `auto` (or `crossvet/strong`, `crossvet/cheapest`...) where you want Crossvet to choose. `crossvet route "your request"` shows what it would pick, and why.
 3. Optional: run `crossvet init --force` to write a settings file with the new `[slots]` and `[router]` sections, or copy them from [crossvet.example.toml](../crossvet.example.toml). Without them, the slots are filled from the built-in table with the models your keys can call.
 4. Optional: add a model on your machine to `[slots] private` so requests that look private can go to `auto` too. Without one, such requests are refused under `auto` (never sent to a cloud model).
