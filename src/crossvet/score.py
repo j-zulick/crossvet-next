@@ -51,6 +51,7 @@ JUDGE_SYSTEM = (
     "\"why\": \"one sentence\"}. 5 = fully meets the rubric, 3 = usable with fixes, 1 = wrong or useless.")
 CITATIONS = "serpvet:citation_support:%"  # citation checks keep their share in the same table (evidence.CITATION_JUDGE)
 GOOD = 4          # a score of 4 or 5 counts as "good" when comparing with your ratings
+SHADOW_TRIES = 3  # runs in which the shadow model may fail on a question before it is left out
 TRUST_MIN = 10    # ratings needed before the judge's agreement is trusted or flagged
 TRUST_AGREE = 0.7  # below this agreement with your ratings, the judge is not used for routing
 
@@ -200,8 +201,10 @@ def shadow(cv: Crossvet, limit: int = 10) -> str:
     rows = cv.lab.db.execute("SELECT s.* FROM scores s WHERE s.shadow_of IS NULL AND s.score IS NOT NULL AND s.judge NOT LIKE ? "
                              "AND NOT EXISTS (SELECT 1 FROM scores x WHERE x.shadow_of = s.turn_id) ORDER BY s.id DESC LIMIT ?",
                              (CITATIONS, limit * 10)).fetchall()
+    from crossvet.core import BudgetExceeded
+
     done = good_enough = tried = 0
-    note = ""
+    note = capped = ""
     for row in rows:
         if not sampled(row["turn_id"], cv.config.score_shadow_sample, salt="shadow") or _cap_left(cv) <= 0:
             continue
@@ -215,11 +218,20 @@ def shadow(cv: Crossvet, limit: int = 10) -> str:
         if cv.config.private_auto and cheap in cv.config.slot_models("private"):
             note = f" {cheap} is in the private slot, so its answers are not judged: set [score] shadow_model to another model."
             break
+        failed_key = f"shadow_failed:{row['turn_id']}:{cheap}"
+        failed = int(cv.lab.get(failed_key, "0"))
+        if failed >= SHADOW_TRIES:
+            continue
         if tried >= limit:
             break
         name = judge_model(cv, cheap)
-        if not name or not callable_now(name) or providers.split(name)[0] in cv.refused:
+        if not name:
             note = f" No judge from another vendor than {cheap} is in reach: add a second provider's key, or set [score] judge."
+            break
+        vendor = providers.split(name)[0]
+        if not callable_now(name) or vendor in cv.refused:
+            why = f"{vendor} refused the account" if vendor in cv.refused else f"{providers.key_name(vendor)} is not set"
+            note = f" Nothing was asked: the judge {name} cannot be called ({why})."
             break
         tried += 1
         try:
@@ -227,7 +239,12 @@ def shadow(cv: Crossvet, limit: int = 10) -> str:
         except providers.AccountError as exc:
             note = f" Stopped: {exc}."
             break
+        except BudgetExceeded as exc:  # nothing was sent
+            tried -= 1
+            capped = f" Not every question was asked: {exc}."
+            continue
         except (ProviderError, RuntimeError):
+            cv.lab.put(failed_key, str(failed + 1))
             continue
         verdict, cost, why = None, 0.0, "the judge's reply was not a valid score"
         if looks_private(answer.text, yours=False):
@@ -247,7 +264,7 @@ def shadow(cv: Crossvet, limit: int = 10) -> str:
                          cost + (answer.cost or 0.0), shadow_of=row["turn_id"])
         done += 1
         good_enough += verdict["score"] >= row["score"]
-    return f"{done} shadow answer(s) judged; the cheaper model did as well as the original on {good_enough}.{note}"
+    return f"{done} shadow answer(s) judged; the cheaper model did as well as the original on {good_enough}.{note}{capped}"
 
 
 def calibration(cv: Crossvet) -> dict[str, Any]:
@@ -288,10 +305,12 @@ def calibration_text(cv: Crossvet) -> str:
 def per_answer(cv: Crossvet, since: float = 0.0, until: float = math.inf, *, shadows: bool = True) -> dict[int, tuple[str, str, float]]:
     """Return ``{turn: (kind, model, score)}``: each scored answer once.
 
-    An answer with a judge's score and a citation score has their mean, under the judge's kind.
+    An answer with a judge's score and a citation score has their mean, under the judge's kind. It belongs to the time of
+    its first score, so two periods side by side never both count it.
     """
     found: dict[int, list[Any]] = defaultdict(list)
-    for s in cv.lab.db.execute("SELECT * FROM scores WHERE score IS NOT NULL AND ts >= ? AND ts < ? ORDER BY id", (since, until)).fetchall():
+    for s in cv.lab.db.execute("SELECT * FROM scores WHERE score IS NOT NULL AND turn_id IN (SELECT turn_id FROM scores WHERE score "
+                               "IS NOT NULL GROUP BY turn_id HAVING MIN(ts) >= ? AND MIN(ts) < ?) ORDER BY id", (since, until)).fetchall():
         if shadows or s["shadow_of"] is None:
             found[s["turn_id"]].append(s)
     out = {}

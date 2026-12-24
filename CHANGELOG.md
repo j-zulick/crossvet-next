@@ -4,6 +4,14 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+### Fixed
+- In the weekly report, the leaderboard and `tune auto`, an answer with a judge's score and a citation score counts in one period only, that of its first score. It could count in two weeks when the scores fell in different weeks.
+- `crossvet score shadow` names the judge that cannot be called and why (its key is not set, or the vendor refused the account). It said to set `[score] judge`, also when one was set.
+- `crossvet score shadow` leaves a question out after the shadow model failed on it in three runs. It asked again in every run, which used up part of `--limit`. A question stopped by a spend cap no longer uses up `--limit`, and the summary says so.
+
+### Docs
+- Counts brought up to date: 590 offline tests.
+
 ## [1.0.9] - 2026-12-24
 
 ### Security
