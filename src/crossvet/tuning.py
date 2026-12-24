@@ -115,14 +115,16 @@ def auto(cv: Crossvet, now: float | None = None) -> str:
         return "Automatic route changes are off ([router] auto_tune = false): `crossvet tune` lists proposals for you to accept."
     import time as clock
 
+    from crossvet import score
+
     now = now or clock.time()
     lines = []
     for route in cv.lab.routes("accepted"):
         if route["origin"] != "scores" or not cv.lab.get(f"route_before:{route['id']}"):
             continue
         before = float(cv.lab.get(f"route_before:{route['id']}"))
-        rows = cv.lab.db.execute("SELECT score FROM scores WHERE model = ? AND kind = ? AND ts >= ? AND score IS NOT NULL",
-                                 (route["model"], route["kind"], route["decided"] or 0)).fetchall()
+        rows = [{"score": mark} for kind, model, mark in score.per_answer(cv, route["decided"] or 0).values()
+                if (kind, model) == (route["kind"], route["model"])]
         enough = max(5, cv.config.min_scores // 4)
         if len(rows) >= enough:
             after = sum(r["score"] for r in rows) / len(rows)

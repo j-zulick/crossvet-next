@@ -11,16 +11,16 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 - With `[score] enabled`, an answer to a request that holds an earlier answer you got by naming a model of the `private` slot (`ollama:...`) is no longer judged, shadowed or sent to the automatic citation check. Answers logged by an earlier version do not say what they were given, so there any answer after such a one in the conversation is left out. 1.0.8 did this only when you named the slot itself (`crossvet/private`). `auto` may still choose any model after an answer you got by naming a model; name `crossvet/private` to keep a conversation there.
 
 ### Fixed
-- An answer whose citations were checked is judged like any other. It was skipped, because its citation score was taken for a judge's score; `crossvet score shadow` and `calibrate` took it for one too. On the leaderboard it still counts once, with the mean of both scores.
+- An answer whose citations were checked is judged like any other. It was skipped, because its citation score was taken for a judge's score; `crossvet score shadow` and `calibrate` took it for one too. On the leaderboard, in the weekly report and in `tune auto` it still counts once, with the mean of both scores, under the judge's kind of task.
 - Citation checks, research reviews and replies that are only tool calls are no longer judged as if they were answers. They cost judge calls and could pull down a model's score. `crossvet replay` leaves out the first two as well.
 - A shadow answer that gets no score is kept without one. It was asked for and paid for again at every `crossvet score shadow`, and its cost did not count toward `[score] max_usd_per_day`. A run now stops when the judge cannot be reached, and asks for at most `--limit` shadow answers.
 - `crossvet score shadow` asks nothing when no judge from another vendor is in reach. It used to let your default model judge, also when that was the same vendor.
 - `crossvet service install` sets up the `crossvet` you ran. With two versions installed, it set up whichever came first on the `PATH`, so a new version could start the old one at login. On Linux, a server that is already running keeps its version until you restart it ([after an upgrade](docs/DEPLOY.md#after-an-upgrade-which-version-is-running)).
-- `crossvet service install` exits with 1 and says so when launchd or systemd could not start the service. It exited with 0 and told you to point your apps at it.
+- `crossvet service install` exits with 1 and says so when launchd or systemd could not start the service. It exited with 0 and told you to point your apps at it. On macOS it tries a second time first, because an older copy may still be stopping.
 - `python -m crossvet.cli service install` finds the command that belongs to the package it runs, also after `pip install --user`, and no longer fails when Python does not know its own path.
 
 ### Docs
-- Counts brought up to date: 581 offline tests.
+- Counts brought up to date: 586 offline tests.
 
 ## [1.0.8] - 2026-12-24
 

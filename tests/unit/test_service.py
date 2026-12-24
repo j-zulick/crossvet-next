@@ -18,6 +18,11 @@ def mac(monkeypatch):
     monkeypatch.setattr(service, "binary", lambda: "/opt/bin/crossvet")
 
 
+@pytest.fixture(autouse=True)
+def _no_wait(monkeypatch):
+    monkeypatch.setattr(service.time, "sleep", lambda _: None)
+
+
 def test_macos_agents_are_valid_plists(mac, tmp_path):
     files = service.units(8799, weekly=True)
     server, weekly = sorted(files)
@@ -140,6 +145,12 @@ def test_a_service_that_could_not_be_started_is_a_failure(monkeypatch, capsys, n
     assert cli.main(["service", "install"]) == 1
     out, err = capsys.readouterr()
     assert "not started" in err and "Input/output error" in err and "Point your apps" not in out + err
+
+
+def test_a_second_try_loads_the_service_while_the_older_copy_is_stopping(mac, monkeypatch):
+    results = iter(["Input/output error", ""])
+    monkeypatch.setattr(service, "_run", lambda args: next(results) if "bootstrap" in args else "")
+    assert "loaded com.github.j-zulick.crossvet.plist" in service.install(8787)
 
 
 def test_a_start_that_fails_without_a_message_is_a_failure_too(mac, monkeypatch, capsys):

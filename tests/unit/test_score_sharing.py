@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 from starlette.testclient import TestClient
 
-from crossvet import evidence, multi, score, serpvet, server
+from crossvet import care, evidence, multi, score, serpvet, server, tuning
 from crossvet.providers import AccountError, ProviderError, Reply
 
 SLOTS = {"quick": ["openai:gpt-6-luna"], "balanced": ["anthropic:claude-sonnet-5-5"], "strong": ["anthropic:claude-opus-5-5"],
@@ -85,9 +87,10 @@ def test_an_answer_whose_citations_were_checked_is_still_judged_and_the_check_it
     assert [q["turn"] for q in multi.past_questions(cv, 10)] == [answer.turn_id]
     cv.lab.rate(answer.turn_id, 1, "", source="chat")
     assert score.calibration(cv)["overall"]["n"] == 0
-    cv.lab.add_score(answer.turn_id, answer.model, "fresh", "j", 3, True, "", 0.0)
-    cell = score.leaderboard(cv)["fresh"][answer.model]
-    assert (cell["n"], cell["score"]) == (1, 4.0)  # one answer, the mean of its two scores
+    fake.on("anthropic:claude-opus-5-5", "no").on("openai:gpt-6.1-sol", VERDICT.replace("5", "3"))
+    assert score.run(cv, force_all=True).startswith("Judged 1")
+    assert {k: {m: (c["n"], c["score"]) for m, c in v.items()} for k, v in score.leaderboard(cv).items()} == {"quick": {answer.model: (1, 4.0)}}
+    assert care.weekly(cv, time.time() + 1)["judged_score"] == 4.0
     assert evidence.CITATION_JUDGE + "%" == score.CITATIONS
 
 
@@ -113,8 +116,9 @@ def test_a_shadow_answer_without_a_verdict_is_kept_and_not_paid_for_again(make, 
     assert row["score"] is None and row["cost"] >= 0.15 and score.leaderboard(cv)["quick"].keys() == {"anthropic:claude-opus-5-5"}
 
 
-def test_a_shadow_answer_is_not_asked_for_when_no_other_vendor_can_judge_it(make, fake, monkeypatch):
-    cv = make(slots=SLOTS, score=ON, default_model="gpt")
+@pytest.mark.parametrize("named", [{}, {"judge": "anthropic:claude-sonnet-5-5"}])
+def test_a_shadow_answer_is_not_asked_for_when_no_other_vendor_can_judge_it(make, fake, monkeypatch, named):
+    cv = make(slots=SLOTS, score={**ON, **named}, default_model="gpt")
     judged(cv)
     monkeypatch.delenv("ANTHROPIC_API_KEY")
     calls = len(fake.calls)
@@ -133,11 +137,12 @@ def test_a_judge_that_cannot_be_reached_stops_the_run_and_a_later_run_goes_on(ma
     assert score.shadow(cv, limit=2).startswith("2 shadow")
 
 
-def test_unreadable_verdicts_do_not_buy_more_shadow_answers_than_the_limit(make, fake):
+@pytest.mark.parametrize("reply", ["Tacoma.", ProviderError("down")])
+def test_no_more_shadow_answers_than_the_limit_are_asked_for(make, fake, reply):
     cv = make(slots=SLOTS, score={**ON, "judge": "anthropic:claude-sonnet-5-5"})
     for i in range(5):
         judged(cv, text=f"Name truck {i}.")
-    fake.on("anthropic:claude-sonnet-5-5", "no idea")
+    fake.on("anthropic:claude-sonnet-5-5", "no idea").on("openai:gpt-6-luna", reply)
     score.shadow(cv, limit=2)
     assert sum(model == "openai:gpt-6-luna" for model, _ in fake.calls) == 2
 
@@ -162,3 +167,24 @@ def test_an_answer_logged_by_an_earlier_version_after_one_from_a_private_model_i
             cv.store.add_turn(thread, "api", "user", question)
             cv.store.add_turn(thread, "api", "assistant", "Offer Dana less.", model=by, meta={"private": ""})
     assert {c["turn"] for c in score.candidates(cv, 10)} == {6, 8}  # the second conversation only
+
+
+def test_tune_auto_counts_an_answer_with_two_scores_once(make):
+    cv = make(slots=SLOTS, score=ON, router={"auto_tune": True, "min_scores": 20})
+    route = cv.lab.propose_route("quick", "openai:gpt-6-luna", "x", "why", origin="scores")
+    cv.lab.set_route_status(route, "accepted")
+    cv.lab.put(f"route_before:{route}", "5")
+    for turn in range(1, 5):
+        cv.lab.add_score(turn, "openai:gpt-6-luna", "quick", "j", 1, False, "", 0.0)
+        cv.lab.add_score(turn, "openai:gpt-6-luna", "fresh", evidence.CITATION_JUDGE + "m", 3, False, "", 0.0)
+    assert "rolled back" not in tuning.auto(cv)
+    cv.lab.add_score(9, "openai:gpt-6-luna", "quick", "j", 2, False, "", 0.0)
+    assert "it scored 2.00 on 5 answers" in tuning.auto(cv)
+
+
+def test_a_citation_check_judged_by_an_earlier_version_is_not_shadowed(make, fake):
+    cv = make(slots=SLOTS, score=ON)
+    answer = cv.ask("sonnet", [asks("SENTENCE: Prices fell.")], app="citation-check")
+    cv.lab.add_score(answer.turn_id, answer.model, "general", "j", 4, True, "", 0.0)
+    calls = len(fake.calls)
+    assert score.shadow(cv).startswith("0 shadow") and len(fake.calls) == calls

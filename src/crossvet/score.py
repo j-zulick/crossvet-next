@@ -101,8 +101,10 @@ def _may_share(cv: Crossvet, turn: int, app: str, model: str, question: str, ans
     """Whether an answer and its question may go to a second vendor: from a listed app, and nothing private in either.
 
     A turn logged before 1.0.7 does not say whether the rest of its request looked private, so it is not shared.
-    A reply that is only tool calls is a step, not an answer.
+    A reply that is only tool calls, a citation check and a research review are steps, not answers.
     """
+    if app in ("citation-check", "research"):
+        return False
     if cv.config.score_apps and app not in cv.config.score_apps:
         return False
     noted = json.loads(meta or "{}")
@@ -216,9 +218,10 @@ def shadow(cv: Crossvet, limit: int = 10) -> str:
         if tried >= limit:
             break
         name = judge_model(cv, cheap)
-        if not name:
+        if not name or not callable_now(name) or providers.split(name)[0] in cv.refused:
             note = f" No judge from another vendor than {cheap} is in reach: add a second provider's key, or set [score] judge."
             break
+        tried += 1
         try:
             answer = cv.ask(cheap, [{"role": "user", "content": turn["question"]}], app="shadow")
         except providers.AccountError as exc:
@@ -226,7 +229,6 @@ def shadow(cv: Crossvet, limit: int = 10) -> str:
             break
         except (ProviderError, RuntimeError):
             continue
-        tried += 1
         verdict, cost, why = None, 0.0, "the judge's reply was not a valid score"
         if looks_private(answer.text, yours=False):
             why = "the shadow answer looks private, so it was not judged"
@@ -283,19 +285,32 @@ def calibration_text(cv: Crossvet) -> str:
     return "\n".join(lines)
 
 
+def per_answer(cv: Crossvet, since: float = 0.0, until: float = math.inf, *, shadows: bool = True) -> dict[int, tuple[str, str, float]]:
+    """Return ``{turn: (kind, model, score)}``: each scored answer once.
+
+    An answer with a judge's score and a citation score has their mean, under the judge's kind.
+    """
+    found: dict[int, list[Any]] = defaultdict(list)
+    for s in cv.lab.db.execute("SELECT * FROM scores WHERE score IS NOT NULL AND ts >= ? AND ts < ? ORDER BY id", (since, until)).fetchall():
+        if shadows or s["shadow_of"] is None:
+            found[s["turn_id"]].append(s)
+    out = {}
+    for turn, scores in found.items():
+        main = next((s for s in scores if not s["judge"].startswith(CITATIONS[:-1])), scores[0])
+        out[turn] = (main["kind"], main["model"], sum(s["score"] for s in scores) / len(scores))
+    return out
+
+
 def leaderboard(cv: Crossvet, days: float = 30) -> dict[str, dict[str, dict[str, float]]]:
     """Return ``{kind: {model: {"n", "score", "low", "cost"}}}`` from judged answers (shadow answers included).
 
     ``low`` is a cautious score: the mean minus one standard error, so a model with few scores ranks lower.
     """
     since = time.time() - days * 86400 if days else 0.0
-    turns: dict[tuple[str, str, int], list[int]] = defaultdict(list)
     cells: dict[str, dict[str, list[tuple[float, float]]]] = defaultdict(lambda: defaultdict(list))
-    for s in cv.lab.db.execute("SELECT * FROM scores WHERE score IS NOT NULL AND ts >= ?", (since,)).fetchall():
-        turns[s["kind"], s["model"], s["turn_id"]].append(s["score"])
-    for (kind, model, turn), scores in turns.items():  # an answer with a judge's and a citation score counts once: their mean
+    for turn, (kind, model, mark) in per_answer(cv, since).items():
         cost = cv.store.db.execute("SELECT cost FROM turns WHERE id = ?", (turn,)).fetchone()
-        cells[kind][model].append((sum(scores) / len(scores), float(cost[0] or 0) if cost else 0.0))
+        cells[kind][model].append((mark, float(cost[0] or 0) if cost else 0.0))
     board: dict[str, dict[str, dict[str, float]]] = {}
     for kind, models in cells.items():
         board[kind] = {}

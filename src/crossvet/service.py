@@ -22,6 +22,7 @@ import shlex
 import shutil
 import subprocess  # noqa: S404 - launchctl and systemctl with fixed arguments, without a shell
 import sys
+import time
 from importlib import metadata
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -142,6 +143,9 @@ def install(port: int = 8787, weekly: bool = False, load: bool = True) -> str:
         for path in files:
             _run(["launchctl", "bootout", domain, str(path)])  # replace an older copy; an error here means none was loaded
             problem = _run(["launchctl", "bootstrap", domain, str(path)])
+            if problem:  # the older copy may still be stopping
+                time.sleep(2)
+                problem = _run(["launchctl", "bootstrap", domain, str(path)])
             lines.append(f"loaded {path.name}" if not problem else f"launchctl could not load {path.name}: {problem}")
             problems.append(problem)
     else:
