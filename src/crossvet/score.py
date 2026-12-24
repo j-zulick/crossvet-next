@@ -140,6 +140,13 @@ def _cap_left(cv: Crossvet) -> float:
     return cv.config.score_max_usd_per_day - float(spent)
 
 
+DAY_SPENT = " Stopped: the daily cap is reached ([limits] max_usd_per_day)."
+
+
+def _day_spent(cv: Crossvet) -> bool:
+    return 0 < cv.config.max_usd_per_day <= cv.store.spent_today()
+
+
 def _refuse_unless_enabled(cv: Crossvet) -> str:
     if not cv.config.score_enabled:
         return ("Scoring is off: answers would be sent to a second vendor. Turn it on with [score] enabled = true in "
@@ -190,50 +197,77 @@ def shadow_model(cv: Crossvet, answered_by: str) -> str:
     return pool[0] if pool else ""
 
 
+def _shadow_blocked(cv: Crossvet, cheap: str) -> str:
+    """Say why this shadow model cannot be asked, or its answers cannot be judged; empty when they can."""
+    if not cheap:
+        return "No other model of the quick slot is in reach: add a provider's key, or set [score] shadow_model."
+    if cv.config.private_auto and cheap in cv.config.slot_models("private"):
+        return f"{cheap} is in the private slot, so its answers are not judged: set [score] shadow_model to another model."
+    name = judge_model(cv, cheap)
+    if not name:
+        return f"No judge from another vendor than {cheap} is in reach: add a second provider's key, or set [score] judge."
+    for role, model in (("shadow model", cheap), ("judge", name)):
+        vendor = providers.split(model)[0]
+        if vendor in cv.refused:
+            return f"Stopped: the {role} {model} cannot be called ({vendor} refused the account)."
+        if not callable_now(model):
+            return f"Stopped: the {role} {model} cannot be called ({providers.key_name(vendor)} is not set)."
+    return ""
+
+
 def shadow(cv: Crossvet, limit: int = 10) -> str:
-    """Have a cheaper model answer some judged questions; judge its answers the same way; return a summary."""
+    """Have a cheaper model answer some judged questions; judge its answers the same way; return a summary.
+
+    A question the shadow model did not answer stays open and goes behind the others, so it cannot hold them up.
+    """
     off = _refuse_unless_enabled(cv)
     if off:
         return off
     if not cv.config.score_shadow:
         return "Shadow answers are off: set [score] shadow = true (a cheaper model answers a sample of the same questions)."
-    rows = cv.lab.db.execute("SELECT s.* FROM scores s WHERE s.shadow_of IS NULL AND s.score IS NOT NULL AND s.judge NOT LIKE ? "
-                             "AND NOT EXISTS (SELECT 1 FROM scores x WHERE x.shadow_of = s.turn_id) ORDER BY s.id DESC LIMIT ?",
-                             (CITATIONS, limit * 10)).fetchall()
-    done = good_enough = tried = 0
-    note = ""
+    # no LIMIT: the sample and the privacy rules are applied below, so a limit here could hide every question that is left
+    rows = cv.lab.db.execute(
+        "SELECT s.*, COALESCE(CAST(k.value AS INTEGER), 0) AS failed FROM scores s LEFT JOIN kv k ON k.key = 'shadow_failed:' || s.turn_id "
+        "WHERE s.shadow_of IS NULL AND s.score IS NOT NULL AND s.judge NOT LIKE ? "
+        "AND s.turn_id NOT IN (SELECT shadow_of FROM scores WHERE shadow_of IS NOT NULL) ORDER BY failed, s.id DESC", (CITATIONS,)).fetchall()
+    done = good_enough = tried = unanswered = 0
+    blocked: dict[str, str] = {}  # shadow model: why it is not asked in this run
+    note = last_error = ""
     for row in rows:
-        if not sampled(row["turn_id"], cv.config.score_shadow_sample, salt="shadow") or _cap_left(cv) <= 0:
+        if tried >= limit:
+            break
+        if not sampled(row["turn_id"], cv.config.score_shadow_sample, salt="shadow"):
+            continue
+        cheap = shadow_model(cv, row["model"])
+        if blocked.get(cheap):
             continue
         turn = cv.store.db.execute("SELECT a.author, a.content, a.meta, q.content question FROM turns a JOIN turns q ON q.id = a.id - 1 "
                                    "WHERE a.id = ?", (row["turn_id"],)).fetchone()
-        cheap = shadow_model(cv, row["model"])
-        if turn is None or not cheap:
-            continue
-        if not _may_share(cv, row["turn_id"], turn["author"], row["model"], turn["question"], turn["content"], turn["meta"]):
+        if turn is None or not _may_share(cv, row["turn_id"], turn["author"], row["model"], turn["question"], turn["content"], turn["meta"]):
             continue  # judged by an earlier version or under other settings
-        if cv.config.private_auto and cheap in cv.config.slot_models("private"):
-            note = f" {cheap} is in the private slot, so its answers are not judged: set [score] shadow_model to another model."
+        if _cap_left(cv) <= 0:
+            note = f" Stopped at the judge's daily cap (${cv.config.score_max_usd_per_day:.2f}, [score] max_usd_per_day)."
             break
-        if tried >= limit:
-            break
-        name = judge_model(cv, cheap)
-        if not name:
-            note = f" No judge from another vendor than {cheap} is in reach: add a second provider's key, or set [score] judge."
-            break
-        vendor = providers.split(name)[0]
-        if not callable_now(name) or vendor in cv.refused:
-            why = f"{vendor} refused the account" if vendor in cv.refused else f"{providers.key_name(vendor)} is not set"
-            note = f" Stopped: the judge {name} cannot be called ({why})."
+        blocked[cheap] = _shadow_blocked(cv, cheap)
+        if blocked[cheap]:
+            continue
+        if _day_spent(cv):
+            note = DAY_SPENT
             break
         tried += 1
         try:
             answer = cv.ask(cheap, [{"role": "user", "content": turn["question"]}], app="shadow")
-        except providers.AccountError as exc:
-            note = f" Stopped: {exc}."
-            break
-        except (ProviderError, RuntimeError):
+        except providers.AccountError as exc:  # not the question's fault
+            blocked[cheap] = f"Stopped: {exc}."
             continue
+        except (ProviderError, RuntimeError) as exc:
+            if _day_spent(cv):  # another app reached the cap meanwhile: not the question's fault either
+                note = DAY_SPENT
+                break
+            unanswered, last_error = unanswered + 1, str(exc)
+            cv.lab.put(f"shadow_failed:{row['turn_id']}", str(row["failed"] + 1))
+            continue
+        name = judge_model(cv, cheap)
         verdict, cost, why = None, 0.0, "the judge's reply was not a valid score"
         if looks_private(answer.text, yours=False):
             why = "the shadow answer looks private, so it was not judged"
@@ -252,6 +286,9 @@ def shadow(cv: Crossvet, limit: int = 10) -> str:
                          cost + (answer.cost or 0.0), shadow_of=row["turn_id"])
         done += 1
         good_enough += verdict["score"] >= row["score"]
+    if unanswered:
+        note = f" {unanswered} question(s) got no answer and are tried again after the others: {last_error[:200]}.{note}"
+    note += "".join(f" {why}" for why in blocked.values() if why)
     return f"{done} shadow answer(s) judged; the cheaper model did as well as the original on {good_enough}.{note}"
 
 

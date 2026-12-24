@@ -208,3 +208,136 @@ def test_an_answer_scored_in_two_weeks_counts_in_the_first_one_only(make):
     week = care.weekly(cv, now)
     assert (week["judged_score_week_before"], week["judged_score"]) == (4.0, 2.0)
     assert score.leaderboard(cv, 7)["quick"]["openai:gpt-6-luna"]["n"] == 1 and score.leaderboard(cv, 30)["quick"]["openai:gpt-6-luna"]["n"] == 2
+
+
+DEFAULT = {"enabled": True, "shadow": True, "judge": "anthropic:claude-sonnet-5-5"}  # with the default shadow_sample, 0.05
+
+
+def queue_of(make, fake, n, **changes):
+    """Judge ``n`` questions; return Crossvet and the questions in the default shadow sample, newest first."""
+    cv = make(slots=SLOTS, **{"score": DEFAULT, **changes})
+    assert cv.config.score_shadow_sample == 0.05
+    fake.on("anthropic:claude-sonnet-5-5", VERDICT)
+    turns = [(judged(cv, text=f"Name truck {i}.").turn_id, f"Name truck {i}.") for i in range(n)]
+    return cv, [text for turn, text in reversed(turns) if score.sampled(turn, 0.05, salt="shadow")]
+
+
+def shadowed(cv):
+    return [r[0] for r in cv.store.db.execute("SELECT q.content FROM turns a JOIN turns q ON q.id = a.id - 1 WHERE a.author = 'shadow' "
+                                              "AND a.role = 'assistant' ORDER BY a.id").fetchall()]
+
+
+def test_after_an_outage_every_sampled_question_is_still_answered(make, fake):
+    cv, sample = queue_of(make, fake, 300)
+    assert len(sample) > 6
+    fake.on("openai:gpt-6-luna", ProviderError("503 from the provider"))
+    for _ in range(4):
+        said = score.shadow(cv, limit=5)
+        assert said.startswith("0 shadow") and "5 question(s) got no answer" in said and "503 from the provider" in said
+    fake.script["openai:gpt-6-luna"] = ["Tacoma."]
+    for _ in range(0, len(sample), 5):
+        score.shadow(cv, limit=5)
+    assert sorted(shadowed(cv)) == sorted(sample)
+    calls = len(fake.calls)
+    assert score.shadow(cv) == "0 shadow answer(s) judged; the cheaper model did as well as the original on 0." and len(fake.calls) == calls
+
+
+def test_questions_the_shadow_model_always_refuses_do_not_hold_up_the_others(make, fake):
+    cv, sample = queue_of(make, fake, 300)
+    refused = sample[:3]  # the newest ones, which come first
+
+    def reply(messages):
+        if messages[-1]["content"] in refused:
+            raise ProviderError("refused")
+        return "Tacoma."
+
+    fake.on("openai:gpt-6-luna", reply)
+    for _ in range(len(sample)):
+        score.shadow(cv, limit=2)
+    assert shadowed(cv) == sample[3:]
+    assert "2 question(s) got no answer" in score.shadow(cv, limit=2)  # still open, and tried again
+
+
+def test_a_new_question_comes_before_one_that_got_no_answer(make, fake):
+    cv = make(slots=SLOTS, score={**DEFAULT, "shadow_sample": 1.0})
+    fake.on("anthropic:claude-sonnet-5-5", VERDICT).on("openai:gpt-6-luna", ProviderError("refused"), "Tacoma.")
+    judged(cv, text="First?")
+    score.shadow(cv, limit=1)
+    judged(cv, text="Second?")
+    score.shadow(cv, limit=1)
+    assert shadowed(cv) == ["Second?"]
+    score.shadow(cv, limit=1)
+    assert shadowed(cv) == ["Second?", "First?"]
+
+
+@pytest.mark.parametrize("meanwhile", [False, True])
+def test_the_daily_cap_ends_the_run_and_is_not_held_against_a_question(make, fake, monkeypatch, meanwhile):
+    cv, sample = queue_of(make, fake, 300, limits={"max_usd_per_day": 5.0})
+    spent = [0.0, 6.0] if meanwhile else [6.0]  # reached by another app between our look and the call, or before
+    monkeypatch.setattr(cv.store, "spent_today", lambda: spent.pop(0) if len(spent) > 1 else spent[0])
+    calls = len(fake.calls)
+    said = score.shadow(cv)
+    assert "Stopped: the daily cap is reached" in said and "got no answer" not in said and len(fake.calls) == calls
+    assert not cv.lab.db.execute("SELECT 1 FROM kv WHERE key LIKE 'shadow_failed:%'").fetchall()
+    monkeypatch.setattr(cv.store, "spent_today", lambda: 0.0)
+    assert score.shadow(cv, limit=3).startswith("3 shadow") and shadowed(cv) == sample[:3]
+
+
+def test_the_judges_daily_cap_ends_the_run_with_a_reason(make, fake):
+    cv, _ = queue_of(make, fake, 100)
+    cv.lab.add_score(1, "m", "quick", "j", None, False, "", 5.0, shadow_of=1)
+    calls = len(fake.calls)
+    assert "Stopped at the judge's daily cap ($1.00" in score.shadow(cv) and len(fake.calls) == calls
+
+
+def test_a_question_above_the_cap_per_call_goes_behind_the_others(make, fake):
+    cv = make(slots=SLOTS, score={**DEFAULT, "shadow_sample": 1.0}, limits={"max_usd_per_call": 0.05, "max_usd_per_day": 0},
+              prices={"openai:gpt-6-luna": {"input": 100, "output": 0}, "anthropic:claude-opus-5-5": {"input": 0, "output": 0},
+                      "anthropic:claude-sonnet-5-5": {"input": 0, "output": 0}})
+    fake.on("anthropic:claude-sonnet-5-5", VERDICT).on("openai:gpt-6-luna", "Tacoma.")
+    judged(cv, text="Short?")
+    judged(cv, text="Long? " * 2000)
+    calls = len(fake.calls)
+    assert "per-call cap" in score.shadow(cv, limit=1) and len(fake.calls) == calls
+    score.shadow(cv, limit=1)
+    assert shadowed(cv) == ["Short?"]
+
+
+def test_newer_questions_that_may_not_be_shared_do_not_hide_older_ones(make, fake):
+    cv = make(slots=SLOTS, score={**DEFAULT, "shadow_sample": 1.0, "apps": ["api"]})
+    fake.on("anthropic:claude-sonnet-5-5", VERDICT)
+    judged(cv, text="Old?")
+    for i in range(110):
+        answer = cv.ask("anthropic:claude-opus-5-5", [asks(f"Name truck {i}.")], app="no longer listed")
+        cv.lab.add_score(answer.turn_id, answer.model, "quick", "j", 4, True, "", 0.0)
+    assert score.shadow(cv, limit=10).startswith("1 shadow") and shadowed(cv) == ["Old?"]
+
+
+@pytest.mark.parametrize("named", [{}, {"shadow_model": "openai:gpt-6-luna"}])
+def test_a_missing_key_of_the_shadow_model_is_named_and_not_held_against_a_question(make, fake, monkeypatch, named):
+    cv, sample = queue_of(make, fake, 300, score={**DEFAULT, **named})
+    monkeypatch.delenv("OPENAI_API_KEY")
+    calls = len(fake.calls)
+    said = score.shadow(cv)
+    assert ("the shadow model openai:gpt-6-luna cannot be called (OPENAI_API_KEY is not set)" if named else "No other model of the quick slot") in said
+    assert len(fake.calls) == calls and not cv.lab.db.execute("SELECT 1 FROM kv WHERE key LIKE 'shadow_failed:%'").fetchall()
+    monkeypatch.setenv("OPENAI_API_KEY", "x")
+    assert score.shadow(cv, limit=3).startswith("3 shadow") and shadowed(cv) == sample[:3]
+
+
+def test_a_refused_account_is_asked_once_and_not_held_against_a_question(make, fake):
+    cv, sample = queue_of(make, fake, 300)
+    fake.on("openai:gpt-6-luna", AccountError("no credit"), "Tacoma.")
+    calls = len(fake.calls)
+    assert "Stopped: no credit" in score.shadow(cv) and len(fake.calls) == calls + 1
+    cv.refused.clear()
+    assert score.shadow(cv, limit=3).startswith("3 shadow") and shadowed(cv) == sample[:3]
+
+
+def test_a_question_without_a_shadow_model_does_not_stop_the_older_ones(make, fake):
+    cv = make(slots=SLOTS, score={**DEFAULT, "shadow_sample": 1.0})
+    fake.on("anthropic:claude-sonnet-5-5", VERDICT)
+    judged(cv, text="Old?")
+    judged(cv, "openai:gpt-6-luna", "New?")  # answered by the only model of the quick slot
+    said = score.shadow(cv)
+    assert said.startswith("1 shadow") and "No other model of the quick slot" in said and shadowed(cv) == ["Old?"]

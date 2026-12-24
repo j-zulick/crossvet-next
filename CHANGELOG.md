@@ -4,12 +4,17 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [1.0.10] - 2026-12-24
+
 ### Fixed
+- `crossvet score shadow` no longer lets questions that the shadow model does not answer hold up the others. They came first at every run and used up `--limit`; now they stay open and go behind the rest, and the summary says how many there were and why.
+- `crossvet score shadow` looks at every judged question that is still open. It looked at the newest ones only (ten times `--limit`), so with the default `shadow_sample` it could find nothing to do while older questions were left. **It can therefore ask more than before**: up to `--limit` questions a run, within the same daily caps.
+- `crossvet score shadow` stops at a daily cap and says which one. It went on through the other questions, or ended without a reason. It also says when the shadow model cannot be called (its key is not set, or the vendor refused the account).
 - In the weekly report, the leaderboard and `tune auto`, an answer with a judge's score and a citation score counts in one period only, that of its first score. It could count in two weeks when the scores fell in different weeks.
 - `crossvet score shadow` names the judge that cannot be called and why (its key is not set, or the vendor refused the account). It said to set `[score] judge`, also when one was set.
 
 ### Docs
-- Counts brought up to date: 588 offline tests.
+- Counts brought up to date: 600 offline tests.
 
 ## [1.0.9] - 2026-12-24
 
