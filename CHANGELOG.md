@@ -4,6 +4,10 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+### Fixed
+- `crossvet service install` sets up the `crossvet` you ran. With two versions installed, it set up whichever came first on the `PATH`, so a new version could start the old one at login. On Linux, a server that is already running keeps its version until you restart it ([after an upgrade](docs/DEPLOY.md#after-an-upgrade-which-version-is-running)).
+- `crossvet service install` exits with 1 and says so when launchd or systemd could not start the service. It exited with 0 and told you to point your apps at it.
+
 ## [1.0.8] - 2026-12-24
 
 ### Security
