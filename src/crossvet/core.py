@@ -61,6 +61,7 @@ class Answer:
     dropped: list[str] = field(default_factory=list)
     decision: dict[str, Any] | None = None  # set when Crossvet chose the model (auto, a slot or a goal)
     private: str = ""  # what made the request look private, whichever model answered
+    after_private: bool = False  # the request held an answer you got by naming a model of the private slot
     grounding: Any = None  # a serpvet.Grounding when the answer was grounded in web sources
 
     def footer(self) -> str:
@@ -283,7 +284,7 @@ class Crossvet:
         everything = "\0".join(texts)
         for row in rows:
             meta = json.loads(row["meta"] or "{}")
-            if not (meta.get("private") or row["id"] in chosen or (slot and meta.get("stayed_private"))):
+            if not (meta.get("private") or (named and meta.get("after_private")) or row["id"] in chosen or (slot and meta.get("stayed_private"))):
                 continue
             answer = row["content"].strip()
             same = answer in texts or (len(answer) >= 20 and answer in everything)
@@ -306,7 +307,7 @@ class Crossvet:
 
         Such an answer is not judged, nor is one that was given it to build on; ``auto`` may still choose any model.
         """
-        return self.config.private_auto and bool(self.private_answer(messages, thread, named=True))
+        return self.config.private_auto and bool(self.config.slot_models("private")) and bool(self.private_answer(messages, thread, named=True))
 
     def _scores(self) -> tuple[dict[str, Any], bool]:
         """Return the leaderboard and whether the judge is trusted, kept for five minutes."""
@@ -578,15 +579,15 @@ class Crossvet:
         cost = reply.cost if reply.cost is not None else self.config.cost(model, reply.input_tokens, reply.output_tokens)
         answer = Answer(text=reply.text, model=model, thread=thread, input_tokens=reply.input_tokens,
                         output_tokens=reply.output_tokens, cost=cost, seconds=reply.seconds, truncated=reply.truncated,
-                        stop=reply.stop, served_by=reply.served_by, tool_calls=reply.tool_calls, dropped=reply.dropped, private="" if private == STAYED else private)
+                        stop=reply.stop, served_by=reply.served_by, tool_calls=reply.tool_calls, dropped=reply.dropped, private="" if private == STAYED else private,
+                        after_private=after_private)
         shown = reply.text or ("(tool calls: " + ", ".join(str((c.get("function") or {}).get("name", "?"))
                                                            for c in reply.tool_calls) + ")" if reply.tool_calls else "")
         meta = {"input_tokens": reply.input_tokens, "output_tokens": reply.output_tokens, "seconds": reply.seconds,
                 "served_by": reply.served_by, "stop": reply.stop, "private": "" if private == STAYED else private}
         if private == STAYED:
             meta["stayed_private"] = True
-        if after_private:
-            meta["after_private"] = True
+        meta["after_private"] = after_private
         if reply.first_piece_seconds is not None:
             meta["first_piece_seconds"] = reply.first_piece_seconds
         if reply.dropped:

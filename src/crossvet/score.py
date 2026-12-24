@@ -84,6 +84,19 @@ def judge(cv: Crossvet, judge_name: str, question: str, answer: str, kind: str) 
     return {"score": score, "correct": bool(data.get("correct")), "why": str(data.get("why", ""))[:400]}, reply.cost or 0.0
 
 
+def _after_private(cv: Crossvet, turn: int, noted: dict[str, Any]) -> bool:
+    """Whether an answer's request held one you got by naming a model of the ``private`` slot.
+
+    A turn logged before 1.0.9 does not say, so any such answer earlier in its conversation counts.
+    """
+    if "after_private" in noted:
+        return bool(noted["after_private"])
+    private = cv.config.slot_models("private") if cv.config.private_auto else []
+    earlier = cv.store.db.execute("SELECT id, model FROM turns WHERE role = 'assistant' AND id < ? AND thread = "
+                                  "(SELECT thread FROM turns WHERE id = ?)", (turn, turn)).fetchall() if private else []
+    return any(r["model"] in private and not cv.lab.decision(turn_id=r["id"]) for r in earlier)
+
+
 def _may_share(cv: Crossvet, turn: int, app: str, model: str, question: str, answer: str, meta: str) -> bool:
     """Whether an answer and its question may go to a second vendor: from a listed app, and nothing private in either.
 
@@ -93,7 +106,7 @@ def _may_share(cv: Crossvet, turn: int, app: str, model: str, question: str, ans
     if cv.config.score_apps and app not in cv.config.score_apps:
         return False
     noted = json.loads(meta or "{}")
-    if noted.get("private", "not known") or noted.get("after_private") or answer.startswith("(tool calls: ") or private_in([{"role": "user", "content": question}]) \
+    if noted.get("private", "not known") or _after_private(cv, turn, noted) or answer.startswith("(tool calls: ") or private_in([{"role": "user", "content": question}]) \
             or looks_private(answer, yours=False):
         return False
     return not (cv.config.private_auto and model in cv.config.slot_models("private")) \
@@ -185,7 +198,7 @@ def shadow(cv: Crossvet, limit: int = 10) -> str:
     rows = cv.lab.db.execute("SELECT s.* FROM scores s WHERE s.shadow_of IS NULL AND s.score IS NOT NULL AND s.judge NOT LIKE ? "
                              "AND NOT EXISTS (SELECT 1 FROM scores x WHERE x.shadow_of = s.turn_id) ORDER BY s.id DESC LIMIT ?",
                              (CITATIONS, limit * 10)).fetchall()
-    done = good_enough = 0
+    done = good_enough = tried = 0
     note = ""
     for row in rows:
         if not sampled(row["turn_id"], cv.config.score_shadow_sample, salt="shadow") or _cap_left(cv) <= 0:
@@ -200,14 +213,20 @@ def shadow(cv: Crossvet, limit: int = 10) -> str:
         if cv.config.private_auto and cheap in cv.config.slot_models("private"):
             note = f" {cheap} is in the private slot, so its answers are not judged: set [score] shadow_model to another model."
             break
+        if tried >= limit:
+            break
         name = judge_model(cv, cheap)
         if not name:
             note = f" No judge from another vendor than {cheap} is in reach: add a second provider's key, or set [score] judge."
             break
         try:
             answer = cv.ask(cheap, [{"role": "user", "content": turn["question"]}], app="shadow")
+        except providers.AccountError as exc:
+            note = f" Stopped: {exc}."
+            break
         except (ProviderError, RuntimeError):
             continue
+        tried += 1
         verdict, cost, why = None, 0.0, "the judge's reply was not a valid score"
         if looks_private(answer.text, yours=False):
             why = "the shadow answer looks private, so it was not judged"
@@ -216,15 +235,16 @@ def shadow(cv: Crossvet, limit: int = 10) -> str:
                 verdict, cost = judge(cv, name, turn["question"], answer.text, row["kind"])
             except (ProviderError, RuntimeError) as exc:
                 why = f"the judge could not be asked: {exc}"
+                note = f" Stopped: {why}."
         if verdict is None:  # kept, so that its cost counts toward the cap and the question is not paid for again
             cv.lab.add_score(answer.turn_id, cheap, row["kind"], name, None, False, why, cost + (answer.cost or 0.0), shadow_of=row["turn_id"])
+            if note:  # the next answers would be paid for without a judge too
+                break
             continue
         cv.lab.add_score(answer.turn_id, cheap, row["kind"], name, verdict["score"], verdict["correct"], verdict["why"],
                          cost + (answer.cost or 0.0), shadow_of=row["turn_id"])
         done += 1
         good_enough += verdict["score"] >= row["score"]
-        if done >= limit:
-            break
     return f"{done} shadow answer(s) judged; the cheaper model did as well as the original on {good_enough}.{note}"
 
 
@@ -269,10 +289,13 @@ def leaderboard(cv: Crossvet, days: float = 30) -> dict[str, dict[str, dict[str,
     ``low`` is a cautious score: the mean minus one standard error, so a model with few scores ranks lower.
     """
     since = time.time() - days * 86400 if days else 0.0
-    cells: dict[str, dict[str, list[tuple[int, float]]]] = defaultdict(lambda: defaultdict(list))
+    turns: dict[tuple[str, str, int], list[int]] = defaultdict(list)
+    cells: dict[str, dict[str, list[tuple[float, float]]]] = defaultdict(lambda: defaultdict(list))
     for s in cv.lab.db.execute("SELECT * FROM scores WHERE score IS NOT NULL AND ts >= ?", (since,)).fetchall():
-        cost = cv.store.db.execute("SELECT cost FROM turns WHERE id = ?", (s["turn_id"],)).fetchone()
-        cells[s["kind"]][s["model"]].append((s["score"], float(cost[0] or 0) if cost else 0.0))
+        turns[s["kind"], s["model"], s["turn_id"]].append(s["score"])
+    for (kind, model, turn), scores in turns.items():  # an answer with a judge's and a citation score counts once: their mean
+        cost = cv.store.db.execute("SELECT cost FROM turns WHERE id = ?", (turn,)).fetchone()
+        cells[kind][model].append((sum(scores) / len(scores), float(cost[0] or 0) if cost else 0.0))
     board: dict[str, dict[str, dict[str, float]]] = {}
     for kind, models in cells.items():
         board[kind] = {}

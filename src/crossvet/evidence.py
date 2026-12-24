@@ -265,7 +265,7 @@ def check_answer(cv: Crossvet, answer: Answer, *, judge: str = "", max_checks: i
     by_n = {s.n: s for s in g.sources}
     client = cv.serpvet()
     guarded = not judge and cv.config.private_auto  # nobody named the checker, so nothing private may reach it
-    private = guarded and (bool(answer.private) or (answer.decision or {}).get("slot") == "private" or answer.model in cv.config.slot_models("private")
+    private = guarded and (bool(answer.private) or answer.after_private or (answer.decision or {}).get("slot") == "private" or answer.model in cv.config.slot_models("private")
                            or bool(looks_private(answer.text, yours=False)))
     checker = cv.config.resolve(judge) if judge else "" if private else cheap_other_vendor(cv, answer.model)
     pages: dict[int, str] = {}

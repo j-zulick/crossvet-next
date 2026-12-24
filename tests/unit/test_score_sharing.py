@@ -6,7 +6,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from crossvet import evidence, multi, score, serpvet, server
-from crossvet.providers import ProviderError, Reply
+from crossvet.providers import AccountError, ProviderError, Reply
 
 SLOTS = {"quick": ["openai:gpt-6-luna"], "balanced": ["anthropic:claude-sonnet-5-5"], "strong": ["anthropic:claude-opus-5-5"],
          "private": ["ollama:gemma3"]}
@@ -85,6 +85,9 @@ def test_an_answer_whose_citations_were_checked_is_still_judged_and_the_check_it
     assert [q["turn"] for q in multi.past_questions(cv, 10)] == [answer.turn_id]
     cv.lab.rate(answer.turn_id, 1, "", source="chat")
     assert score.calibration(cv)["overall"]["n"] == 0
+    cv.lab.add_score(answer.turn_id, answer.model, "fresh", "j", 3, True, "", 0.0)
+    cell = score.leaderboard(cv)["fresh"][answer.model]
+    assert (cell["n"], cell["score"]) == (1, 4.0)  # one answer, the mean of its two scores
     assert evidence.CITATION_JUDGE + "%" == score.CITATIONS
 
 
@@ -116,3 +119,46 @@ def test_a_shadow_answer_is_not_asked_for_when_no_other_vendor_can_judge_it(make
     monkeypatch.delenv("ANTHROPIC_API_KEY")
     calls = len(fake.calls)
     assert "No judge from another vendor" in score.shadow(cv) and len(fake.calls) == calls
+
+
+@pytest.mark.parametrize("failure", [ProviderError("down"), AccountError("no credit")])
+def test_a_judge_that_cannot_be_reached_stops_the_run_and_a_later_run_goes_on(make, fake, failure):
+    cv = make(slots=SLOTS, score={**ON, "judge": "anthropic:claude-sonnet-5-5"})
+    for i in range(4):
+        judged(cv, text=f"Name truck {i}.")
+    calls = len(fake.calls)
+    fake.on("anthropic:claude-sonnet-5-5", failure, VERDICT)
+    assert "Stopped: the judge could not be asked" in score.shadow(cv, limit=2) and len(fake.calls) == calls + 2
+    cv.refused.clear()
+    assert score.shadow(cv, limit=2).startswith("2 shadow")
+
+
+def test_unreadable_verdicts_do_not_buy_more_shadow_answers_than_the_limit(make, fake):
+    cv = make(slots=SLOTS, score={**ON, "judge": "anthropic:claude-sonnet-5-5"})
+    for i in range(5):
+        judged(cv, text=f"Name truck {i}.")
+    fake.on("anthropic:claude-sonnet-5-5", "no idea")
+    score.shadow(cv, limit=2)
+    assert sum(model == "openai:gpt-6-luna" for model, _ in fake.calls) == 2
+
+
+def test_the_citation_check_skips_an_answer_given_one_from_a_private_model_you_named(make, fake):
+    cv = make(slots=SLOTS)
+    page = serpvet.Grounding(query="u", sources=[serpvet.Source(n=1, title="A", url="https://example.com/a", text="Prices fell.")], kind="read")
+    fake.on("ollama:gemma3", "Offer Dana less than the last time.").on("anthropic:claude-sonnet-5-5", "Offer Dana less [1].")
+    first = asks("What now?")
+    cv.ask("ollama:gemma3", [first], thread="t")
+    answer = cv.ask("sonnet", [first, {"role": "assistant", "content": "Offer Dana less than the last time."}, asks("Why?")], thread="t", grounding=page)
+    calls = len(fake.calls)
+    assert "the answer is private" in evidence.check_answer(cv, answer)[0].error and len(fake.calls) == calls
+    cv.ask("sonnet", [asks("Why?"), {"role": "assistant", "content": "Offer Dana less [1]."}, asks("Sure?")], thread="t")
+    assert score.candidates(cv, 10) == []  # one step further, without the first answer
+
+
+def test_an_answer_logged_by_an_earlier_version_after_one_from_a_private_model_is_not_judged(make):
+    cv = make(slots=SLOTS, score=ON)
+    for thread, model in (("a", "ollama:gemma3"), ("b", "anthropic:claude-opus-5-5")):
+        for question, by in (("What now?", model), ("And then?", "anthropic:claude-sonnet-5-5")):
+            cv.store.add_turn(thread, "api", "user", question)
+            cv.store.add_turn(thread, "api", "assistant", "Offer Dana less.", model=by, meta={"private": ""})
+    assert {c["turn"] for c in score.candidates(cv, 10)} == {6, 8}  # the second conversation only
