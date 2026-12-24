@@ -7,7 +7,7 @@ import json
 import pytest
 from starlette.testclient import TestClient
 
-from crossvet import cli, evidence, routing, score, serpvet, server
+from crossvet import cli, core, evidence, routing, score, serpvet, server
 from crossvet.providers import Reply
 
 SLOTS = {"quick": ["openai:gpt-6-luna"], "balanced": ["anthropic:claude-sonnet-5-5"], "strong": ["anthropic:claude-opus-5-5"]}
@@ -420,3 +420,17 @@ def test_the_same_tool_call_with_its_own_id_does_not_mark_another_conversation(m
     cv.relay("sonnet", {"messages": [{"role": "user", "content": f"Read it. {KEY}"}]}, thread="t")
     made["tool_calls"][0]["id"] = "c2"
     assert cv.decide("auto", [NEXT, made, result("text"), NEXT], thread="t").slot != "private"
+
+
+def test_a_tool_call_is_known_by_what_its_arguments_say_however_they_are_written(make, fake):
+    def known(arguments):
+        return core._call_print({"function": {"name": "save", "arguments": arguments}})
+
+    assert known('{"price": 31000.0, "to": ["a"]}') == known({"to": ["a"], "price": 31000}) != known({"to": ["a"], "price": 31000.5})
+    assert known("{}") == known("") == known(None) == "" and known("not json")
+    deep = "[" * 200_000 + "]" * 200_000
+    assert known(deep)  # too deep to read as JSON: the answer must not be lost for it
+    cv = make(slots=SLOTS)
+    made = {"id": "c1", "type": "function", "function": {"name": "save", "arguments": deep}}
+    fake.on("anthropic:claude-sonnet-5-5", Reply("", "anthropic:claude-sonnet-5-5", 1, 1, tool_calls=[made]))
+    assert cv.relay("sonnet", {"messages": [NEXT]}, thread="t")[1].turn_id

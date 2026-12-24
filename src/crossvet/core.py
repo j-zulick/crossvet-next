@@ -126,20 +126,29 @@ def _is_stock(answer: str) -> bool:
     return re.sub(r"[\W_]+", " ", answer.lower()).strip() in STOCK
 
 
+def _number(text: str) -> float:
+    """Read a JSON number so that 31000.0 and 31000, which a client may turn into each other, are the same."""
+    value = float(text)
+    return int(value) if value.is_integer() else value
+
+
 def _call_print(call: Any) -> str:
     """Return a fingerprint of a tool call's name and arguments ("" when it has no arguments), to know it by without an id."""
     function = call.get("function") if isinstance(call, dict) else None
     if not isinstance(function, dict):
         return ""
     arguments = function.get("arguments")
-    if isinstance(arguments, str):
+    try:
+        text = arguments if isinstance(arguments, str) else json.dumps(arguments, default=str)
         try:
-            arguments = json.loads(arguments)
-        except ValueError:
-            arguments = arguments.strip()
-    if not arguments:
+            arguments = json.loads(text, parse_float=_number)
+        except (ValueError, RecursionError):  # not JSON, or nested too deeply to read: known by its text
+            arguments = text.strip()
+        if not arguments:
+            return ""
+        text = json.dumps([str(function.get("name") or ""), arguments], sort_keys=True)
+    except (ValueError, RecursionError):  # arguments no vendor could be sent
         return ""
-    text = json.dumps([str(function.get("name") or ""), arguments], sort_keys=True, default=str)
     return hashlib.sha256(text.encode()).hexdigest()[:24]
 
 
