@@ -283,6 +283,26 @@ def test_the_daily_cap_ends_the_run_and_is_not_held_against_a_question(make, fak
     assert score.shadow(cv, limit=3).startswith("3 shadow") and shadowed(cv) == sample[:3]
 
 
+def test_a_question_that_failed_in_many_outages_waits_only_for_those_tried_longer_ago(make, fake):
+    cv = make(slots=SLOTS, score={**DEFAULT, "shadow_sample": 1.0})
+    down = [True]
+
+    def reply(messages):
+        if down[0] or messages[-1]["content"] == "Refused?":
+            raise ProviderError("no answer")
+        return "Tacoma."
+
+    fake.on("anthropic:claude-sonnet-5-5", VERDICT).on("openai:gpt-6-luna", reply)
+    judged(cv, text="Old?")
+    for _ in range(20):
+        score.shadow(cv, limit=1)
+    down[0] = False
+    judged(cv, text="Refused?")
+    score.shadow(cv, limit=1)
+    score.shadow(cv, limit=1)
+    assert shadowed(cv) == ["Old?"]
+
+
 def test_the_judges_daily_cap_ends_the_run_with_a_reason(make, fake):
     cv, _ = queue_of(make, fake, 100)
     cv.lab.add_score(1, "m", "quick", "j", None, False, "", 5.0, shadow_of=1)

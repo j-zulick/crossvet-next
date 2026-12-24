@@ -84,20 +84,26 @@ def judge(cv: Crossvet, judge_name: str, question: str, answer: str, kind: str) 
     return {"score": score, "correct": bool(data.get("correct")), "why": str(data.get("why", ""))[:400]}, reply.cost or 0.0
 
 
-def _after_private(cv: Crossvet, turn: int, noted: dict[str, Any]) -> bool:
+def _after_private(cv: Crossvet, turn: int, noted: dict[str, Any], first: dict[str, float]) -> bool:
     """Whether an answer's request held one you got by naming a model of the ``private`` slot.
 
-    A turn logged before 1.0.9 does not say, so any such answer earlier in its conversation counts.
+    A turn logged before 1.0.9 does not say, so any such answer earlier in its conversation counts. ``first`` keeps
+    the first such answer of each conversation during one run, so that a long one is read once.
     """
     if "after_private" in noted:
         return bool(noted["after_private"])
     private = cv.config.slot_models("private") if cv.config.private_auto else []
-    earlier = cv.store.db.execute("SELECT id, model FROM turns WHERE role = 'assistant' AND id < ? AND thread = "
-                                  "(SELECT thread FROM turns WHERE id = ?)", (turn, turn)).fetchall() if private else []
-    return any(r["model"] in private and not cv.lab.decision(turn_id=r["id"]) for r in earlier)
+    row = cv.store.db.execute("SELECT thread FROM turns WHERE id = ?", (turn,)).fetchone() if private else None
+    if row is None:
+        return False
+    if row["thread"] not in first:
+        answers = cv.store.db.execute("SELECT id, model FROM turns WHERE role = 'assistant' AND thread = ? ORDER BY id", (row["thread"],)).fetchall()
+        first[row["thread"]] = next((r["id"] for r in answers if r["model"] in private and not cv.lab.decision(turn_id=r["id"])), math.inf)
+    return first[row["thread"]] < turn
 
 
-def _may_share(cv: Crossvet, turn: int, app: str, model: str, question: str, answer: str, meta: str) -> bool:
+def _may_share(cv: Crossvet, turn: int, app: str, model: str, question: str, answer: str, meta: str,
+               first: dict[str, float]) -> bool:
     """Whether an answer and its question may go to a second vendor: from a listed app, and nothing private in either.
 
     A turn logged before 1.0.7 does not say whether the rest of its request looked private, so it is not shared.
@@ -108,7 +114,7 @@ def _may_share(cv: Crossvet, turn: int, app: str, model: str, question: str, ans
     if cv.config.score_apps and app not in cv.config.score_apps:
         return False
     noted = json.loads(meta or "{}")
-    if noted.get("private", "not known") or _after_private(cv, turn, noted) or answer.startswith("(tool calls: ") or private_in([{"role": "user", "content": question}]) \
+    if noted.get("private", "not known") or _after_private(cv, turn, noted, first) or answer.startswith("(tool calls: ") or private_in([{"role": "user", "content": question}]) \
             or looks_private(answer, yours=False):
         return False
     return not (cv.config.private_auto and model in cv.config.slot_models("private")) \
@@ -124,9 +130,10 @@ def candidates(cv: Crossvet, limit: int, since: float = 0.0) -> list[dict[str, A
         "'citation-check', 'research') ORDER BY a.id DESC LIMIT ?", (since, limit * 20)).fetchall()
     done = {r["turn_id"] for r in cv.lab.db.execute("SELECT turn_id FROM scores WHERE shadow_of IS NULL AND judge NOT LIKE ?",
                                                     (CITATIONS,)).fetchall()}
-    out = []
+    out: list[dict[str, Any]] = []
+    first: dict[str, float] = {}
     for row in rows:
-        if row["turn"] in done or not _may_share(cv, row["turn"], row["app"], row["model"], row["question"], row["answer"], row["meta"]):
+        if row["turn"] in done or not _may_share(cv, row["turn"], row["app"], row["model"], row["question"], row["answer"], row["meta"], first):
             continue
         out.append(dict(row))
         if len(out) >= limit:
@@ -227,10 +234,11 @@ def shadow(cv: Crossvet, limit: int = 10) -> str:
         return "Shadow answers are off: set [score] shadow = true (a cheaper model answers a sample of the same questions)."
     # no LIMIT: the sample and the privacy rules are applied below, so a limit here could hide every question that is left
     rows = cv.lab.db.execute(
-        "SELECT s.*, COALESCE(CAST(k.value AS INTEGER), 0) AS failed FROM scores s LEFT JOIN kv k ON k.key = 'shadow_failed:' || s.turn_id "
+        "SELECT s.*, COALESCE(CAST(k.value AS REAL), 0) AS failed FROM scores s LEFT JOIN kv k ON k.key = 'shadow_failed:' || s.turn_id "
         "WHERE s.shadow_of IS NULL AND s.score IS NOT NULL AND s.judge NOT LIKE ? "
         "AND s.turn_id NOT IN (SELECT shadow_of FROM scores WHERE shadow_of IS NOT NULL) ORDER BY failed, s.id DESC", (CITATIONS,)).fetchall()
     done = good_enough = tried = unanswered = 0
+    first: dict[str, float] = {}
     blocked: dict[str, str] = {}  # shadow model: why it is not asked in this run
     note = last_error = ""
     for row in rows:
@@ -243,7 +251,7 @@ def shadow(cv: Crossvet, limit: int = 10) -> str:
             continue
         turn = cv.store.db.execute("SELECT a.author, a.content, a.meta, q.content question FROM turns a JOIN turns q ON q.id = a.id - 1 "
                                    "WHERE a.id = ?", (row["turn_id"],)).fetchone()
-        if turn is None or not _may_share(cv, row["turn_id"], turn["author"], row["model"], turn["question"], turn["content"], turn["meta"]):
+        if turn is None or not _may_share(cv, row["turn_id"], turn["author"], row["model"], turn["question"], turn["content"], turn["meta"], first):
             continue  # judged by an earlier version or under other settings
         if _cap_left(cv) <= 0:
             note = f" Stopped at the judge's daily cap (${cv.config.score_max_usd_per_day:.2f}, [score] max_usd_per_day)."
@@ -265,7 +273,7 @@ def shadow(cv: Crossvet, limit: int = 10) -> str:
                 note = DAY_SPENT
                 break
             unanswered, last_error = unanswered + 1, str(exc)
-            cv.lab.put(f"shadow_failed:{row['turn_id']}", str(row["failed"] + 1))
+            cv.lab.put(f"shadow_failed:{row['turn_id']}", str(time.time()))  # the longest ago comes first
             continue
         name = judge_model(cv, cheap)
         verdict, cost, why = None, 0.0, "the judge's reply was not a valid score"
