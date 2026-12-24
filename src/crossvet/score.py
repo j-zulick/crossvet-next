@@ -51,7 +51,6 @@ JUDGE_SYSTEM = (
     "\"why\": \"one sentence\"}. 5 = fully meets the rubric, 3 = usable with fixes, 1 = wrong or useless.")
 CITATIONS = "serpvet:citation_support:%"  # citation checks keep their share in the same table (evidence.CITATION_JUDGE)
 GOOD = 4          # a score of 4 or 5 counts as "good" when comparing with your ratings
-SHADOW_TRIES = 3  # runs in which the shadow model may fail on a question before it is left out
 TRUST_MIN = 10    # ratings needed before the judge's agreement is trusted or flagged
 TRUST_AGREE = 0.7  # below this agreement with your ratings, the judge is not used for routing
 
@@ -198,13 +197,15 @@ def shadow(cv: Crossvet, limit: int = 10) -> str:
         return off
     if not cv.config.score_shadow:
         return "Shadow answers are off: set [score] shadow = true (a cheaper model answers a sample of the same questions)."
-    rows = cv.lab.db.execute("SELECT s.* FROM scores s WHERE s.shadow_of IS NULL AND s.score IS NOT NULL AND s.judge NOT LIKE ? "
-                             "AND NOT EXISTS (SELECT 1 FROM scores x WHERE x.shadow_of = s.turn_id) ORDER BY s.id DESC LIMIT ?",
+    # questions that failed before go last, so that one the shadow model always refuses does not keep others waiting
+    rows = cv.lab.db.execute("SELECT s.*, CAST(COALESCE(k.value, '0') AS INTEGER) failed FROM scores s "
+                             "LEFT JOIN kv k ON k.key = 'shadow_failed:' || s.turn_id WHERE s.shadow_of IS NULL AND s.score IS NOT NULL AND s.judge NOT LIKE ? "
+                             "AND NOT EXISTS (SELECT 1 FROM scores x WHERE x.shadow_of = s.turn_id) ORDER BY failed, s.id DESC LIMIT ?",
                              (CITATIONS, limit * 10)).fetchall()
     from crossvet.core import BudgetExceeded
 
     done = good_enough = tried = 0
-    note = capped = ""
+    note = skipped = ""
     for row in rows:
         if not sampled(row["turn_id"], cv.config.score_shadow_sample, salt="shadow") or _cap_left(cv) <= 0:
             continue
@@ -218,10 +219,6 @@ def shadow(cv: Crossvet, limit: int = 10) -> str:
         if cv.config.private_auto and cheap in cv.config.slot_models("private"):
             note = f" {cheap} is in the private slot, so its answers are not judged: set [score] shadow_model to another model."
             break
-        failed_key = f"shadow_failed:{row['turn_id']}:{cheap}"
-        failed = int(cv.lab.get(failed_key, "0"))
-        if failed >= SHADOW_TRIES:
-            continue
         if tried >= limit:
             break
         name = judge_model(cv, cheap)
@@ -231,7 +228,10 @@ def shadow(cv: Crossvet, limit: int = 10) -> str:
         vendor = providers.split(name)[0]
         if not callable_now(name) or vendor in cv.refused:
             why = f"{vendor} refused the account" if vendor in cv.refused else f"{providers.key_name(vendor)} is not set"
-            note = f" Nothing was asked: the judge {name} cannot be called ({why})."
+            note = f" Stopped: the judge {name} cannot be called ({why})."
+            break
+        if not callable_now(cheap):
+            note = f" Stopped: the shadow model {cheap} cannot be called ({providers.key_name(providers.split(cheap)[0])} is not set)."
             break
         tried += 1
         try:
@@ -241,10 +241,12 @@ def shadow(cv: Crossvet, limit: int = 10) -> str:
             break
         except BudgetExceeded as exc:  # nothing was sent
             tried -= 1
-            capped = f" Not every question was asked: {exc}."
+            skipped = f" Not every question was asked: {exc}."
+            cv.lab.put(f"shadow_failed:{row['turn_id']}", str(row["failed"] + 1))
             continue
-        except (ProviderError, RuntimeError):
-            cv.lab.put(failed_key, str(failed + 1))
+        except (ProviderError, RuntimeError) as exc:
+            skipped = f" Not every question was answered: {exc}."
+            cv.lab.put(f"shadow_failed:{row['turn_id']}", str(row["failed"] + 1))
             continue
         verdict, cost, why = None, 0.0, "the judge's reply was not a valid score"
         if looks_private(answer.text, yours=False):
@@ -264,7 +266,7 @@ def shadow(cv: Crossvet, limit: int = 10) -> str:
                          cost + (answer.cost or 0.0), shadow_of=row["turn_id"])
         done += 1
         good_enough += verdict["score"] >= row["score"]
-    return f"{done} shadow answer(s) judged; the cheaper model did as well as the original on {good_enough}.{note}{capped}"
+    return f"{done} shadow answer(s) judged; the cheaper model did as well as the original on {good_enough}.{note}{skipped}"
 
 
 def calibration(cv: Crossvet) -> dict[str, Any]:

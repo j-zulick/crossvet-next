@@ -221,9 +221,25 @@ def test_a_question_the_shadow_model_keeps_failing_on_makes_room_for_the_others(
         return "Tacoma."
 
     fake.on("openai:gpt-6-luna", answer).on("anthropic:claude-sonnet-5-5", VERDICT)
-    assert [score.shadow(cv, limit=1)[0] for _ in range(4)] == ["0", "0", "0", "1"]
-    calls = len(fake.calls)
-    assert score.shadow(cv, limit=1).startswith("0 shadow") and len(fake.calls) == calls
+    for i in range(12):  # more than the limit * 10 that one run looks at
+        judged(cv, text=f"Refuse this, {i}.")
+    assert "Not every question was answered: HTTP 400" in score.shadow(cv, limit=1)
+    assert sum(score.shadow(cv, limit=1).startswith("1 shadow") for _ in range(14)) == 1
+
+
+@pytest.mark.parametrize("down", ["outage", "no key"])
+def test_no_question_is_lost_while_the_shadow_model_is_down(make, fake, monkeypatch, down):
+    cv = make(slots=SLOTS, score={**ON, "judge": "anthropic:claude-sonnet-5-5", "shadow_model": "xai:grok-4"})
+    for i in range(3):
+        judged(cv, text=f"Name truck {i}.")
+    fake.on("anthropic:claude-sonnet-5-5", VERDICT)
+    if down == "outage":
+        monkeypatch.setenv("XAI_API_KEY", "x")
+        fake.on("xai:grok-4", *[ProviderError("HTTP 503")] * 12, "Tacoma.")
+    said = [score.shadow(cv) for _ in range(4)]
+    assert all(("HTTP 503" if down == "outage" else "XAI_API_KEY is not set") in x for x in said)
+    monkeypatch.setenv("XAI_API_KEY", "x")
+    assert score.shadow(cv).startswith("3 shadow")
 
 
 def test_a_question_over_the_spend_cap_does_not_use_up_the_limit(make, fake):
