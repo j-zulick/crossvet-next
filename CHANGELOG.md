@@ -4,6 +4,15 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [1.0.8] - 2026-12-24
+
+### Security
+- A short answer to a private request (under 20 characters, such as "Offer Dana 31k") is recognized on a later turn also when the app sends its question back in other words. 1.0.7 needed the same question. Only stock replies such as "OK", "No" or a single emoji still need it, because any conversation may hold them.
+- A tool call made for a private request is recognized also when it has no id, or comes back without its id or in the older `function_call` form: by its name and arguments. 1.0.7 knew it only by its id. A call without arguments still needs its id, and so does one that comes back with another id.
+
+### Docs
+- Counts brought up to date: 554 offline tests.
+
 ## [1.0.7] - 2026-12-23
 
 ### Security
