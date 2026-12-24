@@ -15,9 +15,11 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 - Citation checks, research reviews and replies that are only tool calls are no longer judged as if they were answers. They cost judge calls and could pull down a model's score. `crossvet replay` leaves out the first two as well.
 - A shadow answer that gets no score is kept without one. It was asked for and paid for again at every `crossvet score shadow`, and its cost did not count toward `[score] max_usd_per_day`. A run now stops when the judge cannot be reached, and asks for at most `--limit` shadow answers.
 - `crossvet score shadow` asks nothing when no judge from another vendor is in reach. It used to let your default model judge, also when that was the same vendor.
+- `crossvet service install` sets up the `crossvet` you ran. With two versions installed, it set up whichever came first on the `PATH`, so a new version could start the old one at login. On Linux, a server that is already running keeps its version until you restart it ([after an upgrade](docs/DEPLOY.md#after-an-upgrade-which-version-is-running)).
+- `crossvet service install` exits with 1 and says so when launchd or systemd could not start the service. It exited with 0 and told you to point your apps at it.
 
 ### Docs
-- Counts brought up to date: 576 offline tests.
+- Counts brought up to date: 580 offline tests.
 
 ## [1.0.8] - 2026-12-24
 
