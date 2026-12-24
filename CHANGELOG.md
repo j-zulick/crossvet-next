@@ -4,6 +4,15 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [1.0.11] - 2026-12-24
+
+### Fixed
+- `crossvet score shadow` tries the unanswered question that has waited longest first. It went by the number of failed tries, so after many failed runs an older question could wait behind newer ones that never get an answer.
+- `crossvet score shadow` is fast with a very long conversation from before 1.0.9 when the `private` slot is set.
+
+### Docs
+- Counts brought up to date: 601 offline tests.
+
 ## [1.0.10] - 2026-12-24
 
 ### Fixed
