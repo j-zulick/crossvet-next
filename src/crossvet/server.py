@@ -313,7 +313,7 @@ def create_app(cv: Crossvet | None = None, token: str | None = None):
                 except serpvet.SerpVetError as exc:
                     return error(502, f"web sources ({WEB_SUFFIX}): {exc}", "serpvet_error")
             else:
-                grounding = await run_in_threadpool(cv.auto_grounding, sent, thread, model_name)
+                grounding = await run_in_threadpool(cv.auto_grounding, sent, thread, model_name, body)
             if grounding is not None and wants_relay(body):  # an agent's request: the sources go in as a system message
                 from crossvet import serpvet
 

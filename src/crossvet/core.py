@@ -250,11 +250,13 @@ class Crossvet:
                               earlier=(earlier or self.private_answer(messages, thread)) if self.config.private_auto else "",
                               board=board, trusted=trusted, rng=self.rng, orderer=self.orderer)
 
-    def private_answer(self, messages: list[dict[str, Any]], thread: str | None, *, slot: bool = True) -> str:
+    def private_answer(self, messages: list[dict[str, Any]], thread: str | None, *, slot: bool = True,
+                       named: bool = False) -> str:
         """Say so when the messages hold an answer this conversation got to a private request ("" when they do not).
 
         The private text itself may no longer be sent (a web page, an old message), but such an answer can repeat it.
-        With ``slot``, any answer from the ``private`` slot counts, also when you chose that slot yourself. An answer is
+        With ``slot``, any answer from the ``private`` slot counts, also when you chose that slot yourself; with ``named``,
+        also one from a model in it that you named. An answer is
         known by its text, a stock reply ("OK") only together with its question; or by a tool call's id, or by the call's
         name and arguments when either side has no id.
         """
@@ -270,10 +272,14 @@ class Crossvet:
         without_id = {_call_print(c) for c in calls if not c.get("id")} - {""}
         with self.lock:
             rows = self.store.db.execute(
-                "SELECT a.id, a.content, a.meta, q.content question FROM turns a LEFT JOIN turns q ON q.id = a.id - 1 "
+                "SELECT a.id, a.model, a.content, a.meta, q.content question FROM turns a LEFT JOIN turns q ON q.id = a.id - 1 "
                 "WHERE a.thread = ? AND a.role = 'assistant' ORDER BY a.id DESC", (thread,)).fetchall()
             chosen = {r["turn_id"] for r in self.lab.db.execute(
                 "SELECT turn_id FROM decisions WHERE thread = ? AND slot = 'private'", (thread,)).fetchall()} if slot else set()
+            if named:  # a turn without a decision was not routed: its model was named
+                models = self.config.slot_models("private")
+                routed = {r["turn_id"] for r in self.lab.db.execute("SELECT turn_id FROM decisions WHERE thread = ?", (thread,)).fetchall()}
+                chosen |= {r["id"] for r in rows if r["model"] in models and r["id"] not in routed}
         everything = "\0".join(texts)
         for row in rows:
             meta = json.loads(row["meta"] or "{}")
@@ -294,6 +300,13 @@ class Crossvet:
             return found
         # staying in the slot you chose is not private by itself, but going back to auto afterwards is
         return STAYED if model in self.config.slot_models("private") else "an answer from the private slot, in an earlier message"
+
+    def _after_private_model(self, messages: list[dict[str, Any]], thread: str | None) -> bool:
+        """Whether the messages hold an answer you got here by naming a model of the ``private`` slot.
+
+        Such an answer is not judged, nor is one that was given it to build on; ``auto`` may still choose any model.
+        """
+        return self.config.private_auto and bool(self.private_answer(messages, thread, named=True))
 
     def _scores(self) -> tuple[dict[str, Any], bool]:
         """Return the leaderboard and whether the judge is trusted, kept for five minutes."""
@@ -386,7 +399,8 @@ class Crossvet:
         if reply is None:
             raise providers.ProviderError(f"{model} returned no answer")
         yield self._log(model, last_user_text(messages), reply, thread, app, grounding=grounding,
-                        private=self._note_private(sent, messages, model, thread) or earlier)
+                        private=self._note_private(sent, messages, model, thread) or earlier,
+                        after_private=self._after_private_model(messages, thread))
 
     def ask(self, model_name: str | None, messages: list[dict[str, Any]], *, thread: str | None = None,
             app: str = "api", grounding: Any = None, earlier: str = "") -> Answer:
@@ -459,7 +473,8 @@ class Crossvet:
                     raise
                 continue
             answer = self._log(model, last_user_text(sent["messages"]), reply, thread or new_thread(), app,
-                               private=self._note_private(self._checked(body), sent["messages"], model, thread))
+                               private=self._note_private(self._checked(body), sent["messages"], model, thread),
+                               after_private=self._after_private_model(sent["messages"], thread))
             return raw, self._note(answer, decision, model_name, steps)
         raise ProviderError("no model answered")  # pragma: no cover - the loop returns or raises
 
@@ -502,7 +517,8 @@ class Crossvet:
         if reply is None:
             raise providers.ProviderError(f"{model} returned no answer")
         yield self._log(model, last_user_text(sent["messages"]), reply, thread or new_thread(), app,
-                        private=self._note_private(self._checked(body), sent["messages"], model, thread))
+                        private=self._note_private(self._checked(body), sent["messages"], model, thread),
+                               after_private=self._after_private_model(sent["messages"], thread))
 
     # --- web evidence (SerpVet, optional) ---
 
@@ -532,10 +548,11 @@ class Crossvet:
                                                   max_results=self.config.serpvet_max_results))
 
     def auto_grounding(self, messages: list[dict[str, Any]], thread: str | None = None,
-                       model: str | None = None) -> Any:
+                       model: str | None = None, body: dict[str, Any] | None = None) -> Any:
         """With ``[serpvet] auto_fresh`` on and SerpVet set up, ground a request classified ``fresh``, unless the conversation looks private; else None.
 
         An answer from the ``private`` slot counts as private, unless ``model`` is that slot because you chose it.
+        ``body`` is the app's whole request, whose other fields are checked too.
         A SerpVet failure is not fatal: the request is answered without sources and the reason is kept.
         """
         from crossvet import classify, serpvet
@@ -545,7 +562,7 @@ class Crossvet:
         text = last_user_text(messages)
         chosen = (model or "").strip().lower() == "crossvet/private"
         if classify.classify(text).kind != "fresh" or (self.config.private_auto and (
-                routing.private_in(messages) or self.private_answer(messages, thread, slot=not chosen))):
+                routing.private_in(self._checked({**(body or {}), "messages": messages})) or self.private_answer(messages, thread, slot=not chosen))):
             return None  # nothing from a private conversation is put into a web search nobody asked for
         try:
             g = self.ground(query=text[:300])
@@ -557,7 +574,7 @@ class Crossvet:
     # --- logging ---
 
     def _log(self, model: str, question: str, reply: Reply, thread: str, app: str, grounding: Any = None,
-             private: str = "") -> Answer:
+             private: str = "", after_private: bool = False) -> Answer:
         cost = reply.cost if reply.cost is not None else self.config.cost(model, reply.input_tokens, reply.output_tokens)
         answer = Answer(text=reply.text, model=model, thread=thread, input_tokens=reply.input_tokens,
                         output_tokens=reply.output_tokens, cost=cost, seconds=reply.seconds, truncated=reply.truncated,
@@ -568,6 +585,8 @@ class Crossvet:
                 "served_by": reply.served_by, "stop": reply.stop, "private": "" if private == STAYED else private}
         if private == STAYED:
             meta["stayed_private"] = True
+        if after_private:
+            meta["after_private"] = True
         if reply.first_piece_seconds is not None:
             meta["first_piece_seconds"] = reply.first_piece_seconds
         if reply.dropped:

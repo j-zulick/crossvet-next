@@ -4,6 +4,21 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [1.0.9] - 2026-12-24
+
+### Security
+- With `[serpvet] auto_fresh` on, a request whose other fields hold something private (an agent's `metadata`, `user` or `prediction`) is no longer searched for on the web automatically. The search sent only the question, never the field, but it went out also when `auto` then refused the request.
+- With `[score] enabled`, an answer to a request that holds an earlier answer you got by naming a model of the `private` slot (`ollama:...`) is no longer judged or shadowed. 1.0.8 did this only when you named the slot itself (`crossvet/private`). `auto` may still choose any model after an answer you got by naming a model; name `crossvet/private` to keep a conversation there.
+
+### Fixed
+- An answer whose citations were checked is judged like any other. It was skipped, because its citation score was taken for a judge's score; `crossvet score shadow` and `calibrate` took it for one too.
+- Citation checks, research reviews and replies that are only tool calls are no longer judged as if they were answers. They cost judge calls and could pull down a model's score. `crossvet replay` leaves out the first two as well.
+- A shadow answer that gets no score is kept without one. It was asked for and paid for again at every `crossvet score shadow`, and its cost did not count toward `[score] max_usd_per_day`.
+- `crossvet score shadow` asks nothing when no judge from another vendor is in reach. It used to let your default model judge, also when that was the same vendor.
+
+### Docs
+- Counts brought up to date: 571 offline tests.
+
 ## [1.0.8] - 2026-12-24
 
 ### Security

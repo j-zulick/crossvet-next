@@ -1,0 +1,118 @@
+"""What scoring, shadow answers and automatic web search send to others, and what they must leave out or not pay for twice."""
+
+from __future__ import annotations
+
+import pytest
+from starlette.testclient import TestClient
+
+from crossvet import evidence, multi, score, serpvet, server
+from crossvet.providers import ProviderError, Reply
+
+SLOTS = {"quick": ["openai:gpt-6-luna"], "balanced": ["anthropic:claude-sonnet-5-5"], "strong": ["anthropic:claude-opus-5-5"],
+         "private": ["ollama:gemma3"]}
+ON = {"enabled": True, "sample": 1.0, "shadow": True, "shadow_sample": 1.0}
+KEY = "sk-" + "a1B2" * 6  # not a key: built here so that no scanner takes it for one
+FRESH = {"role": "user", "content": "What are today's used truck prices in Sarasota?"}
+TOOLS = [{"type": "function", "function": {"name": "save", "parameters": {}}}]
+VERDICT = '{"score": 5, "correct": true, "why": "fine"}'
+
+
+@pytest.fixture(autouse=True)
+def _keys(monkeypatch):
+    for name, value in {"OPENAI_API_KEY": "x", "ANTHROPIC_API_KEY": "x", "SERPVET_URL": "https://serpvet.example", "SERPVET_TOKEN": "t" * 20}.items():
+        monkeypatch.setenv(name, value)
+
+
+def asks(text):
+    return {"role": "user", "content": text}
+
+
+def judged(cv, model="anthropic:claude-opus-5-5", text="Name one truck."):
+    answer = cv.ask(model, [asks(text)])
+    cv.lab.add_score(answer.turn_id, model, "quick", "j", 4, True, "", 0.0)
+    return answer
+
+
+@pytest.mark.parametrize("field", [{"metadata": {"note": KEY}}, {"user": "123-45-6789"}])
+@pytest.mark.parametrize("tools", [{"tools": TOOLS}, {}])
+@pytest.mark.parametrize("model", ["auto", "sonnet"])
+def test_a_request_with_a_private_field_is_not_searched_for_by_itself(make, monkeypatch, field, tools, model):
+    cv, searched = make(slots=SLOTS, serpvet={"auto_fresh": True}), []
+    page = serpvet.Grounding(query="q", sources=[serpvet.Source(n=1, title="A", url="https://example.com/a", text="Prices fell.")])
+    monkeypatch.setattr(cv, "ground", lambda query: searched.append(query) or page)
+    client = TestClient(server.create_app(cv, token=""))
+    assert client.post("/v1/chat/completions", json={"model": model, "messages": [FRESH], **tools, **field}).status_code == 200
+    assert searched == []
+    assert client.post("/v1/chat/completions", json={"model": model, "messages": [FRESH], **tools, "user": "joe"}).status_code == 200
+    assert searched == [FRESH["content"]]
+
+
+@pytest.mark.parametrize("relay", [False, True])
+def test_an_answer_given_one_from_a_private_model_you_named_is_not_judged(make, fake, relay):
+    cv = make(slots=SLOTS, score=ON)
+    fake.on("ollama:gemma3", "Offer Dana less than the last time.")
+    first = asks("What now?")
+    cv.ask("ollama:gemma3", [first], thread="t")
+    then = [first, {"role": "assistant", "content": "Offer Dana less than the last time."}, asks("And then?")]
+    if relay:
+        cv.relay("sonnet", {"messages": then, "tools": TOOLS}, thread="t")
+        list(cv.relay_stream("sonnet", {"messages": then, "tools": TOOLS}, thread="t"))
+    else:
+        cv.ask("sonnet", then, thread="t")
+    assert score.candidates(cv, 10) == []
+    assert cv.decide("auto", then, thread="t").slot != "private"  # auto is as before
+    cv.ask("sonnet", [asks("Name one truck.")], thread="t")
+    assert len(score.candidates(cv, 10)) == 1
+
+
+def test_a_model_that_auto_chose_and_that_is_also_in_the_private_slot_does_not_stop_later_scores(make, fake):
+    cv = make(slots={**SLOTS, "quick": ["ollama:gemma3"]}, score=ON)
+    fake.on("ollama:gemma3", "The Toyota Tacoma is one.")
+    first = asks("What is a truck?")
+    assert cv.ask("crossvet/quick", [first], thread="t").model == "ollama:gemma3"
+    cv.ask("sonnet", [first, {"role": "assistant", "content": "The Toyota Tacoma is one."}, asks("And another?")], thread="t")
+    assert [c["question"] for c in score.candidates(cv, 10)] == ["And another?"]
+
+
+def test_an_answer_whose_citations_were_checked_is_still_judged_and_the_check_itself_is_not(make, fake, monkeypatch):
+    cv = make(slots=SLOTS, score=ON)
+    page = serpvet.Grounding(query="u", sources=[serpvet.Source(n=1, title="A", url="https://example.com/a", text="Prices fell.")], kind="read")
+    fake.on("anthropic:claude-sonnet-5-5", "Prices fell [1].").on("openai:gpt-6-luna", '{"verdict": "supported", "quote": "Prices fell."}')
+    answer = cv.ask("sonnet", [asks("Did prices fall?")], grounding=page)
+    assert evidence.check_answer(cv, answer)[0].support == "supported"
+    assert score.shadow(cv).startswith("0 shadow")  # a citation score is not a judge's score to compare with
+    assert [c["turn"] for c in score.candidates(cv, 10)] == [answer.turn_id]
+    assert [q["turn"] for q in multi.past_questions(cv, 10)] == [answer.turn_id]
+    cv.lab.rate(answer.turn_id, 1, "", source="chat")
+    assert score.calibration(cv)["overall"]["n"] == 0
+    assert evidence.CITATION_JUDGE + "%" == score.CITATIONS
+
+
+def test_a_reply_that_is_only_tool_calls_is_not_judged_as_an_answer(make, fake):
+    cv = make(slots=SLOTS, score=ON)
+    call = {"id": "c1", "type": "function", "function": {"name": "save", "arguments": "{}"}}
+    fake.on("anthropic:claude-sonnet-5-5", Reply("", "anthropic:claude-sonnet-5-5", 1, 1, tool_calls=[call]), "Saved.")
+    body = {"messages": [asks("Save it.")], "tools": TOOLS}
+    cv.relay("sonnet", body)
+    cv.relay("sonnet", body)
+    assert [c["answer"] for c in score.candidates(cv, 10)] == ["Saved."]
+
+
+@pytest.mark.parametrize("shadow,verdict", [("Tacoma.", "no idea"), (f"Use {KEY}.", VERDICT), ("Tacoma.", ProviderError("down"))])
+def test_a_shadow_answer_without_a_verdict_is_kept_and_not_paid_for_again(make, fake, shadow, verdict):
+    cv = make(slots=SLOTS, score={**ON, "judge": "anthropic:claude-sonnet-5-5"}, prices={"openai:gpt-6-luna": {"input": 1000, "output": 1000}})
+    fake.on("openai:gpt-6-luna", shadow).on("anthropic:claude-sonnet-5-5", verdict)
+    judged(cv)
+    assert score.shadow(cv).startswith("0 shadow")
+    calls = len(fake.calls)
+    assert score.shadow(cv).startswith("0 shadow") and len(fake.calls) == calls
+    row = cv.lab.db.execute("SELECT * FROM scores WHERE shadow_of IS NOT NULL").fetchone()
+    assert row["score"] is None and row["cost"] >= 0.15 and score.leaderboard(cv)["quick"].keys() == {"anthropic:claude-opus-5-5"}
+
+
+def test_a_shadow_answer_is_not_asked_for_when_no_other_vendor_can_judge_it(make, fake, monkeypatch):
+    cv = make(slots=SLOTS, score=ON, default_model="gpt")
+    judged(cv)
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    calls = len(fake.calls)
+    assert "No judge from another vendor" in score.shadow(cv) and len(fake.calls) == calls
