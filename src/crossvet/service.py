@@ -22,6 +22,7 @@ import shlex
 import shutil
 import subprocess  # noqa: S404 - launchctl and systemctl with fixed arguments, without a shell
 import sys
+from importlib import metadata
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -37,10 +38,21 @@ def binary() -> str:
     running = Path(sys.argv[0]).absolute()
     if running.name == "crossvet" and running.is_file() and os.access(running, os.X_OK):
         return str(running)
-    beside = Path(sys.executable).with_name("crossvet")  # `python -m crossvet.cli`, or a command with another name
-    if beside.is_file() and os.access(beside, os.X_OK):
-        return str(beside)
-    return shutil.which("crossvet") or str(beside)
+    # `python -m crossvet.cli`, or a command with another name: the command installed with this package, else beside Python
+    likely = _installed_commands() + ([Path(sys.executable).with_name("crossvet")] if sys.executable else [])
+    for path in likely:
+        if path.is_file() and os.access(path, os.X_OK):
+            return str(path)
+    return shutil.which("crossvet") or str(likely[0] if likely else "crossvet")
+
+
+def _installed_commands() -> list[Path]:
+    """Return the ``crossvet`` command the installer recorded for this package (pip --user puts it away from Python)."""
+    try:
+        files = metadata.files("crossvet") or []
+        return [Path(os.path.abspath(f.locate())) for f in files if f.name == "crossvet" and f.parent.name == "bin"]
+    except metadata.PackageNotFoundError:
+        return []
 
 
 def system() -> str:

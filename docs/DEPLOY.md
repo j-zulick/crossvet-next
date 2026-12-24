@@ -12,6 +12,7 @@ crossvet service uninstall
 - **macOS:** launchd agents in `~/Library/LaunchAgents` (`com.github.j-zulick.crossvet.plist`, and `.weekly.plist`), logs in `~/Library/Logs/crossvet.log` and `crossvet-weekly.log`.
 - **Linux:** systemd user units in `~/.config/systemd/user` (`crossvet.service`, and `crossvet-weekly.service` with a timer).
 - The server listens on 127.0.0.1 only. Keys come from `~/.config/crossvet/.env`, settings from `~/.config/crossvet/crossvet.toml`, so the service sees what `crossvet start` sees.
+- **Install Crossvet before the service.** The service starts the `crossvet` you ran, by its full path. With a one-off `uvx --from ... crossvet service install` that is a copy in uv's cache, and the service stops working when the cache is cleared; use `uv tool install` first.
 - **Weekly job on Linux, installed with 1.0.2 or earlier:** it never ran, because systemd refused its file. After upgrading, run `crossvet service install --weekly` again to replace it, with the same `--port` if you set one (without it, the server moves to 8787). To run it once now: `systemctl --user start crossvet-weekly.service`.
 - Weekly reports are kept in `~/.local/share/crossvet/weekly/<date>.json`. `tune auto` changes nothing unless `[router] auto_tune = true`, and `score run` judges nothing unless `[score] enabled = true`.
 - `--no-load` writes the files without starting anything, so you can read them first.

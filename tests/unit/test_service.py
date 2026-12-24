@@ -41,11 +41,32 @@ def test_the_running_command_is_installed_when_another_version_is_first_on_the_p
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("sys.argv", ["new/crossvet", "service", "install"])  # a service needs the full path
     assert service.binary() == str(new)
+    monkeypatch.setattr(service, "_installed_commands", lambda: [])
     monkeypatch.setattr("sys.argv", [str(tmp_path / "cli.py")])  # python -m crossvet.cli: the command beside that Python
     monkeypatch.setattr("sys.executable", str(new.with_name("python")))
     assert service.binary() == str(new)
     monkeypatch.setattr("sys.executable", str(tmp_path / "python"))  # no command beside it: the one on the PATH
     assert service.binary() == str(old)
+    monkeypatch.setattr("sys.executable", "")  # a Python that does not know its own path
+    assert service.binary() == str(old)
+    monkeypatch.setattr("sys.executable", str(old.with_name("python")))
+    monkeypatch.setattr(service, "_installed_commands", lambda: [new])  # pip --user: not beside Python
+    assert service.binary() == str(new)
+
+
+def test_the_command_the_installer_recorded_is_found_and_a_package_without_a_record_is_not_an_error(monkeypatch, tmp_path):
+    info = tmp_path / "lib" / "site-packages" / "crossvet-9.dist-info"
+    info.mkdir(parents=True)
+    (info / "METADATA").write_text("Metadata-Version: 2.1\nName: crossvet\nVersion: 9\n")
+    (info / "RECORD").write_text("../../bin/crossvet,,\ncrossvet/__init__.py,,\n")
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "crossvet").write_text("")
+    (tmp_path / "lib" / "site-packages" / "crossvet").mkdir()
+    (tmp_path / "lib" / "site-packages" / "crossvet" / "__init__.py").write_text("")
+    monkeypatch.setattr("sys.path", [str(info.parent)])
+    assert service._installed_commands() == [tmp_path / "bin" / "crossvet"]
+    monkeypatch.setattr("sys.path", [])
+    assert service._installed_commands() == []
 
 
 def test_linux_units_escape_what_systemd_expands(monkeypatch):
