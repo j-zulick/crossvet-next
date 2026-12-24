@@ -30,7 +30,13 @@ WEEKLY = "crossvet score run --limit 50; crossvet tune auto; crossvet report --w
 
 
 def binary() -> str:
-    """Return the full path of the ``crossvet`` command (services don't search your shell's PATH)."""
+    """Return the full path of the ``crossvet`` command (services don't search your shell's PATH).
+
+    The command that is running comes first, so with two versions installed, each installs itself as the service.
+    """
+    running = Path(sys.argv[0]).absolute()
+    if running.name == "crossvet" and running.is_file() and os.access(running, os.X_OK):
+        return str(running)
     found = shutil.which("crossvet")
     return found or str(Path(sys.executable).with_name("crossvet"))
 
@@ -114,7 +120,7 @@ def install(port: int = 8787, weekly: bool = False, load: bool = True) -> str:
     for path, content in files.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)
-    lines = [f"wrote {path}" for path in files]
+    lines, problems = [f"wrote {path}" for path in files], []
     if not load:
         return "\n".join(lines + ["not started (--no-load)"])
     if system() == "macos":
@@ -123,11 +129,15 @@ def install(port: int = 8787, weekly: bool = False, load: bool = True) -> str:
             _run(["launchctl", "bootout", domain, str(path)])  # replace an older copy; an error here means none was loaded
             problem = _run(["launchctl", "bootstrap", domain, str(path)])
             lines.append(f"loaded {path.name}" if not problem else f"launchctl could not load {path.name}: {problem}")
+            problems.append(problem)
     else:
         names = [p.name for p in files if p.suffix in (".service", ".timer") and p.name != "crossvet-weekly.service"]
         for args in (["systemctl", "--user", "daemon-reload"], ["systemctl", "--user", "enable", "--now", *names]):
             problem = _run(args)
             lines.append(" ".join(args[1:]) + (": ok" if not problem else f": {problem}"))
+            problems.append(problem)
+    if any(problems):
+        raise ValueError("\n".join(["not started, or only in part:", *lines]))
     lines.append(f"Point your apps at http://127.0.0.1:{port}/v1 (`crossvet service status` checks it).")
     return "\n".join(lines)
 

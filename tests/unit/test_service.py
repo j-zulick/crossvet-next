@@ -29,6 +29,22 @@ def test_macos_agents_are_valid_plists(mac, tmp_path):
     assert "/opt/bin/crossvet tune auto" in job["ProgramArguments"][2] and "report --week --json >" in job["ProgramArguments"][2]
 
 
+def test_the_running_command_is_installed_when_another_version_is_first_on_the_path(monkeypatch, tmp_path):
+    old, new = tmp_path / "old" / "crossvet", tmp_path / "new" / "crossvet"
+    for exe in (old, new):
+        exe.parent.mkdir()
+        exe.write_text("#!/bin/sh\n")
+        exe.chmod(0o755)
+    monkeypatch.setenv("PATH", str(old.parent))
+    monkeypatch.setattr("sys.argv", [str(new), "service", "install"])
+    assert service.binary() == str(new)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("sys.argv", ["new/crossvet", "service", "install"])  # a service needs the full path
+    assert service.binary() == str(new)
+    monkeypatch.setattr("sys.argv", [str(tmp_path / "other.py")])  # not started as `crossvet`: the one on the PATH, as before
+    assert service.binary() == str(old)
+
+
 def test_linux_units_escape_what_systemd_expands(monkeypatch):
     monkeypatch.setattr(service, "system", lambda: "linux")
     monkeypatch.setattr(service, "binary", lambda: "/usr/bin/crossvet")
@@ -91,6 +107,15 @@ def test_install_loads_with_launchctl(mac, monkeypatch):
     monkeypatch.setattr(service, "_run", lambda args: calls.append(args) or "")
     text = service.install(8787)
     assert ["launchctl", "bootstrap"] == calls[-1][:2] and "loaded com.github.j-zulick.crossvet.plist" in text
+
+
+@pytest.mark.parametrize("name", ["macos", "linux"])
+def test_a_service_that_could_not_be_started_is_a_failure(monkeypatch, capsys, name):
+    monkeypatch.setattr(service, "system", lambda: name)
+    monkeypatch.setattr(service, "_run", lambda args: "Input/output error" if {"bootstrap", "enable"} & set(args) else "")
+    assert cli.main(["service", "install"]) == 1
+    out, err = capsys.readouterr()
+    assert "not started" in err and "Input/output error" in err and "Point your apps" not in out + err
 
 
 def test_status_says_whether_the_server_answers(mac):
