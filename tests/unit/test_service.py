@@ -41,7 +41,10 @@ def test_the_running_command_is_installed_when_another_version_is_first_on_the_p
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("sys.argv", ["new/crossvet", "service", "install"])  # a service needs the full path
     assert service.binary() == str(new)
-    monkeypatch.setattr("sys.argv", [str(tmp_path / "other.py")])  # not started as `crossvet`: the one on the PATH, as before
+    monkeypatch.setattr("sys.argv", [str(tmp_path / "cli.py")])  # python -m crossvet.cli: the command beside that Python
+    monkeypatch.setattr("sys.executable", str(new.with_name("python")))
+    assert service.binary() == str(new)
+    monkeypatch.setattr("sys.executable", str(tmp_path / "python"))  # no command beside it: the one on the PATH
     assert service.binary() == str(old)
 
 
@@ -116,6 +119,11 @@ def test_a_service_that_could_not_be_started_is_a_failure(monkeypatch, capsys, n
     assert cli.main(["service", "install"]) == 1
     out, err = capsys.readouterr()
     assert "not started" in err and "Input/output error" in err and "Point your apps" not in out + err
+
+
+def test_a_start_that_fails_without_a_message_is_a_failure_too(mac, monkeypatch, capsys):
+    monkeypatch.setattr(service.subprocess, "run", lambda args, **kw: subprocess.CompletedProcess(args, 5, "", ""))
+    assert cli.main(["service", "install"]) == 1 and "exit code 5" in capsys.readouterr().err
 
 
 def test_status_says_whether_the_server_answers(mac):

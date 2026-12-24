@@ -37,8 +37,10 @@ def binary() -> str:
     running = Path(sys.argv[0]).absolute()
     if running.name == "crossvet" and running.is_file() and os.access(running, os.X_OK):
         return str(running)
-    found = shutil.which("crossvet")
-    return found or str(Path(sys.executable).with_name("crossvet"))
+    beside = Path(sys.executable).with_name("crossvet")  # `python -m crossvet.cli`, or a command with another name
+    if beside.is_file() and os.access(beside, os.X_OK):
+        return str(beside)
+    return shutil.which("crossvet") or str(beside)
 
 
 def system() -> str:
@@ -109,7 +111,7 @@ def _run(args: list[str]) -> str:
         done = subprocess.run(args, capture_output=True, text=True, check=False)  # noqa: S603
     except OSError as exc:
         return f"{args[0]} could not be run: {exc}"
-    return "" if done.returncode == 0 else (done.stderr or done.stdout).strip()[:300]
+    return "" if done.returncode == 0 else (done.stderr or done.stdout).strip()[:300] or f"exit code {done.returncode}"
 
 
 def install(port: int = 8787, weekly: bool = False, load: bool = True) -> str:
