@@ -218,8 +218,13 @@ def shadow(cv: Crossvet, limit: int = 10) -> str:
         if tried >= limit:
             break
         name = judge_model(cv, cheap)
-        if not name or not callable_now(name) or providers.split(name)[0] in cv.refused:
+        if not name:
             note = f" No judge from another vendor than {cheap} is in reach: add a second provider's key, or set [score] judge."
+            break
+        vendor = providers.split(name)[0]
+        if not callable_now(name) or vendor in cv.refused:
+            why = f"{vendor} refused the account" if vendor in cv.refused else f"{providers.key_name(vendor)} is not set"
+            note = f" Stopped: the judge {name} cannot be called ({why})."
             break
         tried += 1
         try:
@@ -288,10 +293,12 @@ def calibration_text(cv: Crossvet) -> str:
 def per_answer(cv: Crossvet, since: float = 0.0, until: float = math.inf, *, shadows: bool = True) -> dict[int, tuple[str, str, float]]:
     """Return ``{turn: (kind, model, score)}``: each scored answer once.
 
-    An answer with a judge's score and a citation score has their mean, under the judge's kind.
+    An answer with a judge's score and a citation score has their mean, under the judge's kind. It belongs to the time of
+    its first score, so two periods side by side never both count it.
     """
     found: dict[int, list[Any]] = defaultdict(list)
-    for s in cv.lab.db.execute("SELECT * FROM scores WHERE score IS NOT NULL AND ts >= ? AND ts < ? ORDER BY id", (since, until)).fetchall():
+    for s in cv.lab.db.execute("SELECT * FROM scores WHERE score IS NOT NULL AND turn_id IN (SELECT turn_id FROM scores WHERE score "
+                               "IS NOT NULL GROUP BY turn_id HAVING MIN(ts) >= ? AND MIN(ts) < ?) ORDER BY id", (since, until)).fetchall():
         if shadows or s["shadow_of"] is None:
             found[s["turn_id"]].append(s)
     out = {}

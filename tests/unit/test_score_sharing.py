@@ -122,7 +122,17 @@ def test_a_shadow_answer_is_not_asked_for_when_no_other_vendor_can_judge_it(make
     judged(cv)
     monkeypatch.delenv("ANTHROPIC_API_KEY")
     calls = len(fake.calls)
-    assert "No judge from another vendor" in score.shadow(cv) and len(fake.calls) == calls
+    said = score.shadow(cv)
+    assert ("the judge anthropic:claude-sonnet-5-5 cannot be called (ANTHROPIC_API_KEY is not set)" if named else "No judge from another vendor") in said
+    assert len(fake.calls) == calls
+
+
+def test_a_judge_whose_vendor_refused_the_account_is_named(make, fake):
+    cv = make(slots=SLOTS, score={**ON, "judge": "anthropic:claude-sonnet-5-5"})
+    judged(cv)
+    cv.refused.add("anthropic")
+    calls = len(fake.calls)
+    assert "claude-sonnet-5-5 cannot be called (anthropic refused the account)" in score.shadow(cv) and len(fake.calls) == calls
 
 
 @pytest.mark.parametrize("failure", [ProviderError("down"), AccountError("no credit")])
@@ -188,3 +198,13 @@ def test_a_citation_check_judged_by_an_earlier_version_is_not_shadowed(make, fak
     cv.lab.add_score(answer.turn_id, answer.model, "general", "j", 4, True, "", 0.0)
     calls = len(fake.calls)
     assert score.shadow(cv).startswith("0 shadow") and len(fake.calls) == calls
+
+
+def test_an_answer_scored_in_two_weeks_counts_in_the_first_one_only(make):
+    cv, now, day = make(slots=SLOTS, score=ON), time.time(), 86400
+    for turn, judge_name, mark, age in ((1, evidence.CITATION_JUDGE + "m", 5, 8), (1, "j", 3, 1), (2, "j", 2, 1)):
+        cv.lab.add_score(turn, "openai:gpt-6-luna", "quick", judge_name, mark, True, "", 0.0)
+        cv.lab.db.execute("UPDATE scores SET ts = ? WHERE id = (SELECT MAX(id) FROM scores)", (now - age * day,))
+    week = care.weekly(cv, now)
+    assert (week["judged_score_week_before"], week["judged_score"]) == (4.0, 2.0)
+    assert score.leaderboard(cv, 7)["quick"]["openai:gpt-6-luna"]["n"] == 1 and score.leaderboard(cv, 30)["quick"]["openai:gpt-6-luna"]["n"] == 2
