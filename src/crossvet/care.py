@@ -103,6 +103,7 @@ def summary(cv: Crossvet, days: float = 7) -> dict[str, Any]:
 def weekly(cv: Crossvet, now: float | None = None) -> dict[str, Any]:
     """Return the week's numbers: spend, what always using the strongest model would have cost, scores and route changes."""
     from crossvet.config import callable_now
+    from crossvet.score import per_answer
 
     now = now or time.time()
     since, before = now - 7 * 86400, now - 14 * 86400
@@ -115,9 +116,8 @@ def weekly(cv: Crossvet, now: float | None = None) -> dict[str, Any]:
                                           int(r["meta"].get("output_tokens") or 0)) or 0.0 for r in data)
 
     def mean_score(start: float, end: float) -> float | None:
-        got = cv.lab.db.execute("SELECT AVG(score) a, COUNT(*) n FROM scores WHERE score IS NOT NULL AND shadow_of IS NULL "
-                                "AND ts >= ? AND ts < ?", (start, end)).fetchone()
-        return round(got["a"], 3) if got and got["n"] else None
+        got = [mark for _, _, mark in per_answer(cv, start, end, shadows=False).values()]
+        return round(sum(got) / len(got), 3) if got else None
 
     changes = [{"id": r["id"], "kind": r["kind"], "model": r["model"], "status": r["status"], "origin": r["origin"]}
                for r in cv.lab.routes() if r["decided"] and since <= r["decided"] <= now]

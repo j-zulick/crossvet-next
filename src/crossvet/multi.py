@@ -152,7 +152,7 @@ def past_questions(cv: Crossvet, limit: int, app: str = "") -> list[dict[str, An
     rows = cv.store.db.execute(
         "SELECT q.content question, a.content answer, a.model model, a.id turn FROM turns a JOIN turns q "
         "ON q.thread = a.thread AND q.id = a.id - 1 AND q.role = 'user' WHERE a.role = 'assistant' AND a.model != '' "
-        "AND a.content != '' AND a.author NOT IN ('bench', 'compare', 'challenge', 'replay', 'judge', 'review', 'shadow') "
+        "AND a.content != '' AND a.author NOT IN ('bench', 'compare', 'challenge', 'replay', 'judge', 'review', 'shadow', 'citation-check', 'research') "
         + ("AND a.author = ? " if app else "") + "ORDER BY a.id DESC LIMIT ?", ((app, limit) if app else (limit,))).fetchall()
     return [dict(r) for r in rows]
 

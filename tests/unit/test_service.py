@@ -18,6 +18,11 @@ def mac(monkeypatch):
     monkeypatch.setattr(service, "binary", lambda: "/opt/bin/crossvet")
 
 
+@pytest.fixture(autouse=True)
+def _no_wait(monkeypatch):
+    monkeypatch.setattr(service.time, "sleep", lambda _: None)
+
+
 def test_macos_agents_are_valid_plists(mac, tmp_path):
     files = service.units(8799, weekly=True)
     server, weekly = sorted(files)
@@ -41,11 +46,32 @@ def test_the_running_command_is_installed_when_another_version_is_first_on_the_p
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("sys.argv", ["new/crossvet", "service", "install"])  # a service needs the full path
     assert service.binary() == str(new)
+    monkeypatch.setattr(service, "_installed_commands", lambda: [])
     monkeypatch.setattr("sys.argv", [str(tmp_path / "cli.py")])  # python -m crossvet.cli: the command beside that Python
     monkeypatch.setattr("sys.executable", str(new.with_name("python")))
     assert service.binary() == str(new)
     monkeypatch.setattr("sys.executable", str(tmp_path / "python"))  # no command beside it: the one on the PATH
     assert service.binary() == str(old)
+    monkeypatch.setattr("sys.executable", "")  # a Python that does not know its own path
+    assert service.binary() == str(old)
+    monkeypatch.setattr("sys.executable", str(old.with_name("python")))
+    monkeypatch.setattr(service, "_installed_commands", lambda: [new])  # pip --user: not beside Python
+    assert service.binary() == str(new)
+
+
+def test_the_command_the_installer_recorded_is_found_and_a_package_without_a_record_is_not_an_error(monkeypatch, tmp_path):
+    info = tmp_path / "lib" / "site-packages" / "crossvet-9.dist-info"
+    info.mkdir(parents=True)
+    (info / "METADATA").write_text("Metadata-Version: 2.1\nName: crossvet\nVersion: 9\n")
+    (info / "RECORD").write_text("../../bin/crossvet,,\ncrossvet/__init__.py,,\n")
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "crossvet").write_text("")
+    (tmp_path / "lib" / "site-packages" / "crossvet").mkdir()
+    (tmp_path / "lib" / "site-packages" / "crossvet" / "__init__.py").write_text("")
+    monkeypatch.setattr("sys.path", [str(info.parent)])
+    assert service._installed_commands() == [tmp_path / "bin" / "crossvet"]
+    monkeypatch.setattr("sys.path", [])
+    assert service._installed_commands() == []
 
 
 def test_linux_units_escape_what_systemd_expands(monkeypatch):
@@ -119,6 +145,12 @@ def test_a_service_that_could_not_be_started_is_a_failure(monkeypatch, capsys, n
     assert cli.main(["service", "install"]) == 1
     out, err = capsys.readouterr()
     assert "not started" in err and "Input/output error" in err and "Point your apps" not in out + err
+
+
+def test_a_second_try_loads_the_service_while_the_older_copy_is_stopping(mac, monkeypatch):
+    results = iter(["Input/output error", ""])
+    monkeypatch.setattr(service, "_run", lambda args: next(results) if "bootstrap" in args else "")
+    assert "loaded com.github.j-zulick.crossvet.plist" in service.install(8787)
 
 
 def test_a_start_that_fails_without_a_message_is_a_failure_too(mac, monkeypatch, capsys):
