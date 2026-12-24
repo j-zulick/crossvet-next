@@ -367,3 +367,56 @@ def test_auto_stays_private_after_a_long_chat_with_the_private_model(make, fake,
     chat(monkeypatch, cv, "/model crossvet/private", "First?", "/model ollama:gemma3", *[f"Question {n}?" for n in range(45)],
          "/model auto", "Last?")
     assert {m for m, _ in fake.calls} == {"ollama:gemma3"} and len(fake.calls) == 47
+
+
+@pytest.mark.parametrize("answer", ["Offer Dana 31k", "31k", "\u306f\u3044\u300131\u4e07", "No."])
+def test_a_short_private_answer_is_recognized_after_the_app_rewrote_its_question(make, fake, answer):
+    cv = make(slots=SLOTS)
+    fake.on("anthropic:claude-sonnet-5-5", answer)
+    first = [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "Hello."}]
+    cv.ask("sonnet", [*first, {"role": "user", "content": f"Context: {KEY}\n\nWhat is the offer?"}], thread="t")
+    later = [*first, {"role": "user", "content": "What is the offer?"}, {"role": "assistant", "content": answer}, NEXT]
+    if answer == "No.":  # a stock reply says nothing by itself, and other conversations hold it too
+        assert cv.decide("auto", later, thread="t").slot != "private"
+        return
+    with pytest.raises(routing.PrivateRequest, match="an answer to a private request"):
+        cv.ask("auto", later, thread="t")
+    assert len(fake.calls) == 1
+    later[3]["content"] = f"Not {answer} but less."
+    assert cv.decide("auto", later, thread="t").slot != "private"
+
+
+NO_ID = [("", ""), (None, "made-up"), ("c1", None), ("c1", "old form")]
+
+
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize("given,sent", NO_ID)
+def test_a_private_tool_call_is_recognized_without_an_id(make, fake, given, sent, stream):
+    cv = make(slots=SLOTS)
+    made = {"id": given, "type": "function", "function": {"name": "save", "arguments": '{"text": "Offer Dana 31k", "to": "a"}'}}
+    fake.on("anthropic:claude-sonnet-5-5", Reply("", "anthropic:claude-sonnet-5-5", 1, 1, tool_calls=[made]))
+    tools = [{"type": "function", "function": {"name": "save"}}]
+    before = {"messages": [{"role": "user", "content": f"Write the offer. {KEY}"}], "tools": tools}
+    list(cv.relay_stream("sonnet", before, thread="t")) if stream else cv.relay("sonnet", before, thread="t")
+    calls = len(fake.relayed)
+
+    def later(arguments):
+        function = {"name": "save", "arguments": arguments}
+        said = {"role": "assistant", "content": None}
+        said |= {"function_call": function} if sent == "old form" else {"tool_calls": [{"id": sent, "type": "function", "function": function}]}
+        return {"messages": [{"role": "user", "content": "Write the offer."}, said, NEXT], "tools": tools}
+
+    for arguments in ('{"to":"a","text":"Offer Dana 31k"}', {"text": "Offer Dana 31k", "to": "a"}):
+        with pytest.raises(routing.PrivateRequest, match="an answer to a private request"):
+            cv.relay("auto", later(arguments), thread="t")
+    assert len(fake.relayed) == calls
+    assert cv.relay("auto", later('{"to":"b"}'), thread="t")[1].private == ""
+
+
+def test_the_same_tool_call_with_its_own_id_does_not_mark_another_conversation(make, fake):
+    cv = make(slots=SLOTS)
+    made = call('{"path": "README.md"}')
+    fake.on("anthropic:claude-sonnet-5-5", Reply("", "anthropic:claude-sonnet-5-5", 1, 1, tool_calls=made["tool_calls"]))
+    cv.relay("sonnet", {"messages": [{"role": "user", "content": f"Read it. {KEY}"}]}, thread="t")
+    made["tool_calls"][0]["id"] = "c2"
+    assert cv.decide("auto", [NEXT, made, result("text"), NEXT], thread="t").slot != "private"

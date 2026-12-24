@@ -16,9 +16,11 @@ nothing is retried and nothing switches models behind your back.
 
 from __future__ import annotations
 
+import hashlib
 import itertools
 import json
 import random
+import re
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -75,6 +77,8 @@ Relayer = Callable[[str, dict[str, Any], dict[str, Any]], tuple[dict[str, Any], 
 RelayStreamer = Callable[[str, dict[str, Any], dict[str, Any]], Iterator["dict[str, Any] | Reply"]]
 
 
+STOCK = {"", "ok", "okay", "yes", "no", "sure", "done", "hi", "hello", "hello there", "thanks", "thank you", "you re welcome",
+         "you are welcome", "got it", "noted", "understood", "of course", "correct", "true", "false", "none"}  # replies that say nothing
 STAYED = "(stayed in the private slot)"  # a record's note: nothing looked private, but it held an answer from that slot
 
 
@@ -115,6 +119,28 @@ def _all_text(message: dict[str, Any]) -> str:
     if isinstance(content, list):
         return "\n".join(p["text"] for p in content if isinstance(p, dict) and isinstance(p.get("text"), str))
     return text_of(content)
+
+
+def _is_stock(answer: str) -> bool:
+    """Whether an answer is one of the short replies that any conversation may hold ("OK.", "You're welcome!")."""
+    return re.sub(r"[\W_]+", " ", answer.lower()).strip() in STOCK
+
+
+def _call_print(call: Any) -> str:
+    """Return a fingerprint of a tool call's name and arguments ("" when it has no arguments), to know it by without an id."""
+    function = call.get("function") if isinstance(call, dict) else None
+    if not isinstance(function, dict):
+        return ""
+    arguments = function.get("arguments")
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments)
+        except ValueError:
+            arguments = arguments.strip()
+    if not arguments:
+        return ""
+    text = json.dumps([str(function.get("name") or ""), arguments], sort_keys=True, default=str)
+    return hashlib.sha256(text.encode()).hexdigest()[:24]
 
 
 def last_user_text(messages: list[dict[str, Any]]) -> str:
@@ -220,14 +246,19 @@ class Crossvet:
 
         The private text itself may no longer be sent (a web page, an old message), but such an answer can repeat it.
         With ``slot``, any answer from the ``private`` slot counts, also when you chose that slot yourself. An answer is
-        known by its tool calls' ids or by its text; a short one ("OK") only together with its question.
+        known by its text, a stock reply ("OK") only together with its question; or by a tool call's id, or by the call's
+        name and arguments when either side has no id.
         """
         said = [m for m in messages if m.get("role") == "assistant"]
         if not thread or not said:
             return ""
         texts = {_all_text(m).split("\n\n[crossvet: ")[0].strip() for m in said}  # the server's /retry adds a footer
         asked = {_all_text(m).strip() for m in messages if m.get("role") == "user"}
-        ids = {str(c.get("id")) for m in said for c in m.get("tool_calls") or [] if isinstance(c, dict) and c.get("id")}
+        calls = [c for m in said for c in m.get("tool_calls") or [] if isinstance(c, dict)]
+        calls += [{"function": m["function_call"]} for m in said if m.get("function_call")]  # the older form has no ids
+        ids = {str(c["id"]) for c in calls if c.get("id")}
+        prints = {_call_print(c) for c in calls} - {""}
+        without_id = {_call_print(c) for c in calls if not c.get("id")} - {""}
         with self.lock:
             rows = self.store.db.execute(
                 "SELECT a.id, a.content, a.meta, q.content question FROM turns a LEFT JOIN turns q ON q.id = a.id - 1 "
@@ -241,8 +272,9 @@ class Crossvet:
                 continue
             answer = row["content"].strip()
             same = answer in texts or (len(answer) >= 20 and answer in everything)
-            if ids.intersection(meta.get("calls") or []) or (
-                    answer and same and (len(answer) >= 20 or (row["question"] or "").strip() in asked)):
+            called = ids.intersection(meta.get("calls") or []) or without_id.intersection(meta.get("call_prints") or []) \
+                or prints.intersection(meta.get("calls_without_id") or [])
+            if called or (answer and same and (not _is_stock(answer) or (row["question"] or "").strip() in asked)):
                 return "an answer to a private request, in an earlier message"
         return ""
 
@@ -533,6 +565,8 @@ class Crossvet:
             meta["dropped"] = reply.dropped
         if reply.tool_calls:
             meta["calls"] = [str(c["id"]) for c in reply.tool_calls if c.get("id")]
+            meta["call_prints"] = [p for p in map(_call_print, reply.tool_calls) if p]
+            meta["calls_without_id"] = [p for p in (_call_print(c) for c in reply.tool_calls if not c.get("id")) if p]
         if grounding is not None:
             answer.grounding = grounding
             meta["serpvet"] = grounding.as_meta()
