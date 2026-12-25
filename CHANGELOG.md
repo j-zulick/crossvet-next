@@ -4,6 +4,19 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [1.0.13] - 2026-12-25
+
+### Fixed
+- `[limits] max_usd_per_day` and `max_usd_per_call` count the higher price that some models have for very long prompts. They counted the normal price at every length, so too little: for Claude Haiku 5.5 above 100,000 input tokens $0.50 / $2.50 per million tokens (input / output) instead of $0.10 / $0.50; for the built-in OpenAI models above 272,000 input tokens twice the input price and one and a half times the output price. The higher price covers the whole request, and cached tokens count toward its length, as the vendors describe. **A long request that was allowed before can now be refused by a cap.**
+- `/cost`, the log and the weekly report use the same prices. Answers logged before keep the cost they were logged with.
+
+### Unchanged
+- `crossvet models`, `crossvet/cheapest` and `crossvet/best` go by the normal price. A price you set under `[prices]` counts at every length.
+- The size of a request is estimated before the call (4 characters per token), so just above such a length the per-call cap may still take the normal price; the daily cap counts the tokens the provider reports.
+
+### Docs
+- Counts brought up to date: 635 offline tests.
+
 ## [1.0.12] - 2026-12-25
 
 ### Fixed

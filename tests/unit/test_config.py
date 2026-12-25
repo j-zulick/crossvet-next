@@ -72,7 +72,7 @@ def test_prices_come_from_the_file_then_the_built_in_table():
     assert cfg.price("openrouter:x/y") == (1.0, 3.0)
     assert cfg.price("anthropic:claude-opus-5-5") == (4.0, 20.0)
     assert cfg.price("google:unknown") is None
-    assert cfg.cost("openai:gpt-6.1-sol", 1_000_000, 100_000) == pytest.approx(3.0)
+    assert cfg.cost("openai:gpt-6.1-sol", 200_000, 100_000) == pytest.approx(1.4)  # longer prompts: test_long_prompt_prices.py
 
 
 def test_the_menu_puts_the_default_first_without_repeats():
