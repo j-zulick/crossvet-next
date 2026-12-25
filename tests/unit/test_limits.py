@@ -312,3 +312,16 @@ def test_odd_tools_are_still_routed(make):
     circle: dict = {"type": "function"}
     circle["self"] = circle
     assert make(slots=SLOTS).decide("auto", ask(WRITE), tools=[circle], relayed=True, sent_text="x").model == SONNET
+
+
+def test_a_message_nested_thousands_deep_is_still_routed(make):
+    deep: list = []
+    for _ in range(100_000):
+        deep = [deep]
+    assert limits.read(make(slots=SLOTS).config, ask(WRITE), tools=deep).tools
+
+
+def test_a_model_on_your_own_computer_stays_when_the_cap_leaves_another_out(make):
+    cv = make(slots={"strong": [OPUS, GEMMA, UNPRICED]}, limits={"max_usd_per_call": 0.0001})
+    assert cv.ask("crossvet/strong", ask(WRITE)).model == GEMMA
+    assert cv.decide("crossvet/strong", ask(WRITE)).ladder == [GEMMA]

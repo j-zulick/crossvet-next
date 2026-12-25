@@ -434,7 +434,7 @@ def cmd_doctor(_: argparse.Namespace) -> int:
     if cfg.router_plugin:
         from crossvet import plugin
 
-        trouble = plugin.Plugin(cfg, lambda limit=0: []).trouble()
+        trouble = plugin.Plugin(cfg, lambda limit=0, rated=False: []).trouble()
         problems += bool(trouble)
         print(f"router plug-in {cfg.router_plugin}: {trouble or 'ok'}")
     from crossvet import serpvet

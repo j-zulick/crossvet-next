@@ -24,7 +24,8 @@ from crossvet.providers import text_of
 IMAGES = ("image_url", "image", "input_image")
 FILES = ("file", "input_file", "document")
 AUDIO = ("input_audio", "audio")
-WORDS = {"images": "images", "files": "files", "audio": "audio", "tools": "tools"}
+INPUTS = ("images", "files", "audio", "tools")
+FREE = ("ollama", "local")  # providers on your own computer: no price is needed to know the cost
 
 
 @dataclass(frozen=True)
@@ -51,7 +52,10 @@ def _written(value: Any) -> str:
     try:
         return json.dumps(value, default=str)
     except (TypeError, ValueError, RecursionError):
-        return repr(value)
+        try:
+            return repr(value)
+        except RecursionError:  # nested thousands deep: no size is known
+            return ""
 
 
 def joined(messages: list[dict[str, Any]]) -> str:
@@ -75,9 +79,9 @@ def read(cfg: Config, messages: list[dict[str, Any]], *, tools: Any = None, rela
 def cannot(cfg: Config, model: str, needs: Needs) -> str:
     """Say why ``model`` cannot take the request ("" when nothing known stands in the way); the cap is checked apart."""
     facts = cfg.capabilities.get(model) or {}
-    for name in WORDS:
+    for name in INPUTS:
         if getattr(needs, name) and facts.get(name) is False:
-            return f"does not take {WORDS[name]}"
+            return f"does not take {name}"
     if (needs.files or needs.audio) and providers.split(model)[0] == ("openai" if needs.relayed else "anthropic"):
         return "cannot be sent files or audio by Crossvet" + (" in an agent's request" if needs.relayed else "")
     context = int(facts.get("context") or 0)
@@ -103,13 +107,13 @@ def within_cap(cfg: Config, models: list[str], needs: Needs) -> tuple[list[str],
     """Return the models the per-call cap allows, in order, and why each other one is left out.
 
     A model without a price stays where it is, as the cap cannot count it; but it is left out when a model before it
-    is, because leaving that one out must not move a model of unknown cost forward.
+    is, because leaving that one out must not move a model of unknown cost forward. One on your own computer stays.
     """
     kept: list[str] = []
     out: dict[str, str] = {}
     for model in models:
         problem = over_cap(cfg, model, needs.cap_tokens, needs.output_tokens)
-        if problem and (cfg.price(model) is not None or out):
+        if problem and (cfg.price(model) is not None or (out and providers.split(model)[0] not in FREE)):
             out[model] = problem
         else:
             kept.append(model)

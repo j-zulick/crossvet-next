@@ -176,7 +176,16 @@ def test_a_plugin_that_cannot_start_changes_nothing(plugged, fake, changes, says
     cv = plugged(None, **changes)
     answer = cv.ask("auto", ask(WRITE))
     assert answer.model == SONNET and says in answer.decision["reason"] and "own order is kept" in answer.decision["reason"]
-    assert says in plugin.Plugin(cv.config, lambda limit=0: []).trouble()
+    assert says in plugin.Plugin(cv.config, lambda limit=0, rated=False: []).trouble()
+
+
+class Trap(dict):
+    def get(self, key, default=None):
+        raise KeyError(key)
+
+
+class BadName(str):
+    __hash__ = None  # type: ignore[assignment]
 
 
 def raises(exc):
@@ -185,14 +194,14 @@ def raises(exc):
     return says
 
 
-@pytest.mark.parametrize("says", [raises(ValueError("x")), raises(SystemExit(1)), raises(KeyboardInterrupt()), "strong", ["strong"], 7, True])
+@pytest.mark.parametrize("says", [raises(ValueError("x")), raises(SystemExit(1)), raises(KeyboardInterrupt()), Trap(slot="strong"), "strong", ["strong"], 7, True])
 def test_a_plugin_that_fails_or_answers_nonsense_changes_nothing(plugged, says):
     answer = plugged(says).ask("auto", ask(WRITE))
     assert answer.decision["ladder"] == [SONNET, TERRA, OPUS] and "own order is kept" in answer.decision["reason"]
 
 
-@pytest.mark.parametrize("says", [None, {}, {"slot": "turbo"}, {"slot": ["strong"]}, {"slot": "private"}, {"order": SONNET}, {"order": 5},
-                                  {"order": [None, 3, ["x"], {}]}, {"order": [SONNET, SONNET]}, {"unknown": 1}, {"reason": 5}])
+@pytest.mark.parametrize("says", [None, {}, {"slot": "turbo"}, {"slot": ["strong"]}, {"slot": "private"}, {"slot": BadName("turbo"), "order": [BadName("x")]}, {"order": SONNET}, {"order": 5},
+                                  {"order": [None, 3, ["x"], {}]}, {"order": [SONNET, SONNET]}, {"order": [""] * 3_000_000}, {"unknown": 1}, {"reason": 5}])
 def test_the_parts_that_make_no_sense_are_ignored(plugged, says):
     decision = plugged(says).decide("auto", ask(WRITE))
     assert (decision.slot, decision.ladder) == ("balanced", [SONNET, TERRA, OPUS])
@@ -386,10 +395,12 @@ def test_nothing_private_reaches_the_plugin(plugged, fake, private_auto, monkeyp
     first = cv.ask("crossvet/private", ask(note), thread="p").text
     chat = [*ask("whose boat?"), {"role": "assistant", "content": first}]
     cv.ask("auto", [*chat, *ask(WRITE)], thread="p")
-    thread_chat = ask("Whose boat is it, and why is it there?")
-    monkeypatch.setattr(cv, "private_answer", lambda messages, thread, **_: "an answer to a private request, in an earlier message"
-                        if any(m.get("content") == first for m in messages) else "")
-    post([*thread_chat, {"role": "assistant", "content": first}, *ask("/retry")])
+    question = ask("Whose boat is it, and why is it there?")
+    reply = client.post("/v1/chat/completions", json={"model": "crossvet/private", "messages": question}).json()
+    said_there = reply["choices"][0]["message"]
+    before = len(called(fake))
+    retried = post([*question, said_there, *ask("/retry")])
+    assert reply["crossvet"]["model"] == GEMMA and "crossvet:" in retried and called(fake)[before:] == [GEMMA if private_auto else SONNET]
     assert cv.seen == [] and [t for t in cv.store.recent(100) if t.author == "router"] == []
 
 
@@ -418,7 +429,7 @@ def test_its_model_call_is_logged_and_counted(plugged, fake, how):
 @pytest.mark.parametrize(("says", "limits", "error"), [
     (asking(), {"max_usd_per_call": 0.0002}, BudgetExceeded), (asking(UNPRICED), {"max_usd_per_call": 1}, BudgetExceeded),
     (asking(UNPRICED), {"max_usd_per_day": 1}, BudgetExceeded), (asking("auto"), {}, ValueError), (asking("crossvet/quick"), {}, ValueError),
-    (asking(content="[private] boat"), {}, routing.PrivateRequest), (asking(content=["x"]), {}, ValueError)])
+    (asking(content="[private] boat"), {}, routing.PrivateRequest), (asking(content=["x"]), {}, ValueError), (asking(None), {}, ValueError), (asking(""), {}, ValueError)])
 @pytest.mark.parametrize("private_auto", [True, False])
 def test_what_it_may_not_ask(plugged, fake, says, limits, error, private_auto):
     got = []
@@ -510,6 +521,7 @@ def test_history_holds_nothing_private_and_nothing_of_crossvets_own(plugged, fak
     assert found[2] == {"turn": good.turn_id, "question": "My cat sleeps.", "model": SONNET, "asked": "auto", "slot": "balanced",
                         "kind": "general", "attempts": 1, "rating": -1, "rules_slot": "balanced"}
     assert found[1]["asked"] == "" and found[0]["attempts"] == 2 and len(plugin.history(cv, 1)) <= 1
+    assert plugin.history(cv, rated=True) == [found[2]]
 
 
 def test_the_plugin_gets_its_options_and_history(plugged):
@@ -552,3 +564,16 @@ def test_many_threads_at_once(plugged):
     [t.start() for t in threads]
     [t.join() for t in threads]
     assert not wrong and len(cv.seen) == 320
+
+
+@pytest.mark.parametrize("seconds", [1e10, float("inf"), float("nan")])
+def test_a_time_limit_no_clock_can_hold(plugged, seconds):
+    cv = plugged({"slot": "strong"}, router={"ranker_timeout": seconds})
+    assert cv.config.ranker_timeout == 600 and cv.ask("auto", ask(WRITE)).model == OPUS
+
+
+@WAYS
+def test_an_account_refused_during_its_own_call_moves_on_to_the_next_vendor(plugged, fake, how):
+    fake.on(SONNET, AccountError("HTTP 401: bad key"))
+    cv = plugged(asking(SONNET), slots={"balanced": [OPUS, TERRA]})
+    assert through(cv, how, "auto", ask(WRITE)).model == TERRA and called(fake) == [SONNET, TERRA]

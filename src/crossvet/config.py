@@ -331,7 +331,7 @@ def parse(data: dict, source: str = "settings") -> Config:
                  router_plugin=router.get("plugin", "").strip(), router_options=dict(router.get("options", {})),
                  auto_tune=bool(router.get("auto_tune", False)),
                  ranker=str(router.get("ranker", "native")), blockrun_dist=str(router.get("blockrun_dist", "")),
-                 ranker_timeout=_number(router.get("ranker_timeout", 5.0), "[router] ranker_timeout", source) or 5.0,
+                 ranker_timeout=min(600.0, _number(router.get("ranker_timeout", 5.0), "[router] ranker_timeout", source) or 5.0),
                  score_enabled=bool(score.get("enabled", False)), score_sample=float(score.get("sample", 0.1)),
                  score_judge=str(score.get("judge", "")),
                  score_max_usd_per_day=_number(score.get("max_usd_per_day", 1.0), "[score] max_usd_per_day", source),

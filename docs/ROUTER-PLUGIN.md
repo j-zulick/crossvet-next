@@ -13,7 +13,7 @@ uv tool install --force "git+https://github.com/j-zulick/crossvet-next@v1.1.0" -
 ```toml
 [router]
 plugin = "the-name-it-gives"    # "" (default) = none
-ranker_timeout = 5.0            # seconds it has for one request
+ranker_timeout = 5.0            # seconds it has for one request, at most 600
 
 [router.options]                # its own settings
 ```
@@ -55,7 +55,7 @@ my-router = "my_package:make"
 | Key | Meaning |
 |---|---|
 | `slot` | one of the names in `request["ladders"]` |
-| `order` | models of that ladder, the ones to try first; the others follow in Crossvet's order |
+| `order` | models of that ladder, the ones to try first; the others follow in Crossvet's order (the first 100 are read) |
 | `reason` | one line for `/why` (at most 200 characters) |
 
 `request` is a copy, so changing it changes nothing. Later versions may add keys: ignore those you do not know.
@@ -77,6 +77,6 @@ my-router = "my_package:make"
 
 `ask(model, messages)` asks one model and returns its text. It is `None` in a preview. The call goes through your spending caps, is logged as the app `router`, and is never judged. It refuses text that looks private, `auto`, a model without a price while a cap is set, a fourth call for one request, and any call after the time limit; the refusal is an exception.
 
-`history(limit=1000)` returns past answers, newest first, as `{turn, question, model, asked, slot, kind, attempts, rating, rules_slot}`. `asked` is the name of the request that let Crossvet choose, or "" for a model you named; `rating` is 1, -1 or 0; `rules_slot` is what the rules say today. Private answers, answers after a private one, and answers logged before 1.0.7 are left out.
+`history(limit=1000, rated=False)` returns past answers (with `rated=True` only the ones you rated, which is much quicker on a long log), newest first, as `{turn, question, model, asked, slot, kind, attempts, rating, rules_slot}`. `asked` is the name of the request that let Crossvet choose, or "" for a model you named; `rating` is 1, -1 or 0; `rules_slot` is what the rules say today. Private answers, answers after a private one, and answers logged before 1.0.7 are left out.
 
 `suggest` is called from several threads at once. Do not print: `crossvet mcp` talks over standard output.

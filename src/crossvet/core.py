@@ -275,7 +275,7 @@ class Crossvet:
 
         with self.lock:
             if self._plugin is None:
-                self._plugin = plugin.Plugin(self.config, lambda limit=1000: plugin.history(self, limit))
+                self._plugin = plugin.Plugin(self.config, lambda limit=1000, rated=False: plugin.history(self, limit, rated))
         text = last_user_text(messages)
         return lambda decision, ladders: self._plugin.suggest(self, decision, ladders, text, preview)
 
@@ -493,8 +493,9 @@ class Crossvet:
         candidates, decision = self._candidates(model_name, body, thread)
         steps: list[dict[str, Any]] = []
         for i, name in enumerate(candidates):
-            model, sent, state = self._relay_prepare(name, body)
+            model = self.label(name)
             try:
+                model, sent, state = self._relay_prepare(name, body)
                 raw, reply = self.relayer(model, sent, state)
             except ProviderError as exc:
                 self._failed(model, exc)

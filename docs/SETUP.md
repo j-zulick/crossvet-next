@@ -29,18 +29,18 @@ Expect 1.1.0, 10 passing demo checks, and a JSON input schema. Installing depend
 
 ## Version numbers
 
-Crossvet 1.0.x is a rebuilt line. 1.0.0 was released after 3.11.0, but its number sorts lower, so anything that picks "the newest version" by number prefers 3.11.0. Install by tag (`@v1.1.0`, as above) and check `crossvet --version`. Crossvet is not on PyPI, so `pip install crossvet` does not find any of these versions. The 3.x line was built in an earlier repository, `j-zulick/crossvet`; this repository starts at 1.0.0 and has everything 3.11.0 had.
+Crossvet 1.0.0 and later are a rebuilt line. 1.0.0 was released after 3.11.0, but its number sorts lower, so anything that picks "the newest version" by number prefers 3.11.0. Install by tag (`@v1.1.0`, as above) and check `crossvet --version`. Crossvet is not on PyPI, so `pip install crossvet` does not find any of these versions. The 3.x line was built in an earlier repository, `j-zulick/crossvet`; this repository starts at 1.0.0 and has everything 3.11.0 had.
 
 ## Roll back
 
-To go back to the previous release, 1.0.12, which anyone can install from this repository:
+To go back to the previous release, 1.0.13, which anyone can install from this repository:
 
 ```bash
-uv tool install --force "git+https://github.com/j-zulick/crossvet-next@v1.0.12"
+uv tool install --force "git+https://github.com/j-zulick/crossvet-next@v1.0.13"
 crossvet --version
 ```
 
-Expect 1.0.12. Settings and history files are the same. The [1.0.12 release](https://github.com/j-zulick/crossvet-next/releases/tag/v1.0.12) also has its wheel, for the [release-wheel steps](#install-the-release-wheel) above. To return, install `@v1.1.0` the same way. With `auto`, 1.0.5 and earlier check only your latest message for private text.
+Expect 1.0.13. History files are the same. In `crossvet.toml`, first take out what is new in 1.1.0, if you used it (`[capabilities]`, `[router] plugin` and `[router.options]`): 1.0.13 refuses settings it does not know. The [1.0.13 release](https://github.com/j-zulick/crossvet-next/releases/tag/v1.0.13) also has its wheel, for the [release-wheel steps](#install-the-release-wheel) above. To return, install `@v1.1.0` the same way. With `auto`, 1.0.5 and earlier check only your latest message for private text.
 
 On Linux, 1.0.2 and earlier write a weekly job that systemd refuses to run. Going back further, to 1.0.1, brings back two ways to lose data: `crossvet restore` can replace notes and ratings without asking when the log has no turns, and the container can keep its history outside the volume. Before going back to a 1.0.1 container, set `CROSSVET_DB=/data/chat.db` in `.env`, so it keeps using the volume.
 

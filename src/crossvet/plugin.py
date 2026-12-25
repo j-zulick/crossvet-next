@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any
 from crossvet import providers, routing
 from crossvet.classify import classify
 from crossvet.config import Config
+from crossvet.limits import FREE, INPUTS
 
 if TYPE_CHECKING:
     from crossvet.core import Crossvet
@@ -32,7 +33,7 @@ GROUP = "crossvet.routers"
 APP = "router"           # how a plug-in's own model calls are logged
 MAX_ASKS = 3             # model calls one suggestion may make
 MAX_REASON = 200
-FREE = ("ollama", "local")  # providers on your own computer: no price is needed to know the cost
+MAX_ORDER = 100          # models of a suggested order that are read
 
 History = Callable[..., list[dict[str, Any]]]
 
@@ -43,6 +44,17 @@ def _one_line(value: Any, limit: int = MAX_REASON) -> str:
         return ""
     clean = value[:limit * 4].encode("utf-8", "replace").decode()
     return " ".join("".join(c if c.isprintable() else " " for c in clean).split())[:limit]
+
+
+def _plain(said: Any) -> dict[str, Any] | None:
+    """Return a suggestion as plain values, read in the plug-in's own thread; raise when it is no dictionary."""
+    if not said and (said is None or isinstance(said, dict)):
+        return None
+    if not isinstance(said, dict):
+        raise TypeError("a suggestion is a dictionary or None")
+    slot, order = said.get("slot"), said.get("order")
+    listed = [_one_line(m) for m in order[:MAX_ORDER] if isinstance(m, str)] if isinstance(order, (list, tuple)) else []
+    return {"slot": _one_line(slot), "order": [m for m in dict.fromkeys(listed) if m], "reason": _one_line(said.get("reason"))}
 
 
 class Plugin:
@@ -101,7 +113,7 @@ class Plugin:
 
         def run() -> None:
             try:
-                box["said"] = self.router.suggest(request, ask)
+                box["said"] = _plain(self.router.suggest(request, ask))
             except BaseException as exc:  # noqa: BLE001 - as above; SystemExit too
                 box["failed"] = f"failed ({type(exc).__name__})"
 
@@ -124,31 +136,26 @@ class Plugin:
             "ladders": {slot: list(ladder) for slot, ladder in ladders.items()},
             "prices": {m: list(p) if (p := cfg.price(m)) else None for m in models}, "routes": dict(cfg.routes),
             "failures": {provider: now - at for provider, at in list(cv.outages.items())},
-            "needs": [n for n in ("images", "files", "audio", "tools") if getattr(needs, n, False)],
+            "needs": [n for n in INPUTS if getattr(needs, n, False)],
             "input_tokens": needs.text_tokens if needs else 0, "output_tokens": needs.output_tokens if needs else 0,
         }
         deadline = now + self.limit
         said, wrong = self._answer(request, None if preview else _Ask(cv, deadline), deadline)
         note = f"; the router plug-in {self.name} "
-        if not wrong and said is not None and not isinstance(said, dict):
-            wrong = "did not answer with a suggestion"
         if wrong:
             decision.reason += f"{note}{wrong}, so Crossvet's own order is kept"
             return
         if not said:
             return
-        slot = said.get("slot")
-        slot = slot if isinstance(slot, str) and slot in ladders else decision.slot
-        order = said.get("order")
-        asked = list(dict.fromkeys(m for m in order if isinstance(m, str))) if isinstance(order, (list, tuple)) else []
-        first = [m for m in asked if m in ladders[slot]]
+        slot = said["slot"] if said["slot"] in ladders else decision.slot
+        first = [m for m in said["order"] if m in ladders[slot]]
         ladder = routing.steps(cfg, first + [m for m in ladders[slot] if m not in first])
-        decision.dropped = [clean for m in asked if m not in ladders[slot] and (clean := _one_line(m))][:10]
+        decision.dropped = [m for m in said["order"] if m not in ladders[slot]][:10]
         unknown = _forward_without_price(cfg, decision.full, ladder)
         if unknown:
             decision.reason += f"{note}would move {unknown} forward, which has no price while a cap is set, so Crossvet's own order is kept"
             return
-        why = _one_line(said.get("reason"))
+        why = said["reason"]
         if slot == decision.slot and ladder == decision.ladder:
             decision.reason += f"{note}agrees" + (f": {why}" if why else "")
             return
@@ -187,6 +194,8 @@ class _Ask:
                                                      and isinstance(m.get("content"), str) for m in messages):
             raise ValueError("ask takes a list of messages, each with a role and a text")
         messages = [{"role": m["role"], "content": m["content"]} for m in messages]  # a copy: what is checked is what is sent
+        if not isinstance(model, str) or not model.strip():
+            raise ValueError("ask takes the name of a model")
         model = cfg.resolve(model)  # one model by name; auto, a slot or a goal is an error
         if any(routing.private_in([{"role": "user", "content": m["content"]}]) for m in messages):
             raise routing.PrivateRequest("a router plug-in may not send text that looks private to a model")
@@ -195,20 +204,22 @@ class _Ask:
         return cv.ask(model, messages, app=APP).text
 
 
-def history(cv: Crossvet, limit: int = 1000) -> list[dict[str, Any]]:
+def history(cv: Crossvet, limit: int = 1000, rated: bool = False) -> list[dict[str, Any]]:
     """Return past answers a plug-in may learn from, newest first; nothing private, and no calls Crossvet made for itself.
 
     Each is ``{turn, question, model, asked, slot, kind, attempts, rating, rules_slot}``: ``asked`` is the name the request gave
     ("" when it named a model), ``attempts`` how many models were tried, ``rating`` 1, -1 or 0 (none),
-    ``rules_slot`` the slot the rules give the question today.
+    ``rules_slot`` the slot the rules give the question today. ``rated`` returns only answers you rated, which is
+    much quicker on a long log.
     """
     limit = max(0, min(int(limit), 10_000))
+    ratings = {r["turn_id"]: r["rating"] for r in cv.lab.ratings()}
     rows = cv.store.db.execute(
         "SELECT a.id turn, a.thread, a.model, a.content answer, a.meta, q.content question FROM turns a JOIN turns q "
         "ON q.id = a.id - 1 AND q.thread = a.thread AND q.role = 'user' WHERE a.role = 'assistant' AND a.model != '' "
         "AND a.author NOT IN ('bench', 'compare', 'challenge', 'replay', 'judge', 'review', 'shadow', 'citation-check', "
-        "'research', 'router') ORDER BY a.id DESC LIMIT ?", (limit,)).fetchall()
-    ratings = {r["turn_id"]: r["rating"] for r in cv.lab.ratings()}
+        "'research', 'router') " + ("AND a.id IN (SELECT value FROM json_each(?)) " if rated else "") + "ORDER BY a.id DESC LIMIT ?",
+        ((json.dumps(list(ratings)), limit) if rated else (limit,))).fetchall()
     decisions = {d["turn_id"]: d for d in cv.lab.decisions()}
     own = cv.config.slot_models("private")
     private_from: dict[str, int] = {}  # conversation -> its first answer from the private slot

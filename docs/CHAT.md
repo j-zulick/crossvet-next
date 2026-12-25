@@ -60,7 +60,7 @@ The models after the first are the ladder. After an error, an empty answer or, w
 
 - you stated cannot take what the conversation holds, in any message: images, files, audio or tools;
 - has a stated `context` smaller than the request (about 4 characters a token) plus the longest answer it may give;
-- could cost more than `[limits] max_usd_per_call`, by the same estimate that would refuse the call. A model without a price is not moved forward by this;
+- could cost more than `[limits] max_usd_per_call`, by the same estimate that would refuse the call. A model without a price is not moved forward by this, except on your own computer (`ollama`, `local`);
 - Crossvet itself cannot send a file or audio to: Anthropic when a model is asked directly, OpenAI when an agent's request is passed through.
 
 ```toml
@@ -69,7 +69,7 @@ context = 8192     # tokens, question and answer together
 images = false     # also files, audio, tools
 ```
 
-What you do not state is unknown, and unknown leaves nothing out; Crossvet has no built-in list of these facts. When no model is left, `auto` tries the `vision` slot (for images) and then the `long` slot, and otherwise refuses the request and says why for each model. A private request stays in the `private` slot or is refused. When every model is over the per-call cap, the cap refuses the call as before. A model you name yourself is always called.
+What you do not state is unknown, and unknown leaves nothing out; Crossvet has no built-in list of these facts. When no model is left, `auto` tries the `vision` slot (for images) and then the `long` slot, if you set them and did not name a slot or goal yourself, and otherwise refuses the request and says why for each model. A private request stays in the `private` slot or is refused. When every model is over the per-call cap, the cap refuses the call as before. A model you name yourself is always called.
 
 To add a router of your own, see [Router plug-ins](ROUTER-PLUGIN.md).
 
