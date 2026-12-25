@@ -35,8 +35,8 @@ Shortened: the typed lines sit next to the answers and the `/cost` table is summ
 ## Quick start
 
 ```bash
-uv tool install "git+https://github.com/j-zulick/crossvet-next@v1.0.13"
-crossvet --version      # crossvet 1.0.13
+uv tool install "git+https://github.com/j-zulick/crossvet-next@v1.1.0"
+crossvet --version      # crossvet 1.1.0
 crossvet demo           # offline, no keys: 10 passing checks
 crossvet claim --schema # the claim input schema
 ```
@@ -127,7 +127,7 @@ The checks for routing, review and scoring in the same run are listed in the [gu
 
 ## Project layout
 
-About 9,100 lines of Python in 28 modules, with 635 offline tests (some built from replies recorded from the real APIs) and 36 live ones. Three dependencies (httpx, the MCP Python SDK, python-dotenv); Python 3.11 to 3.15.
+About 9,700 lines of Python in 30 modules, with 759 offline tests (some built from replies recorded from the real APIs) and 36 live ones. Three dependencies (httpx, the MCP Python SDK, python-dotenv); Python 3.11 to 3.15.
 
 | File | What it does |
 |---|---|
@@ -136,10 +136,10 @@ About 9,100 lines of Python in 28 modules, with 635 offline tests (some built fr
 | `src/crossvet/relay.py` | Agents' requests with tools: streamed, translated for OpenAI's Responses API, reasoning kept across tool steps |
 | `src/crossvet/server.py` | The OpenAI-compatible server for Hermes and other chat apps |
 | `src/crossvet/mcp_server.py` | 17 MCP tools: `list_models`, `ask_model`, `recent_turns`, `ask`, `explain_route`, `compare_models`, `challenge`, `review_diff`, `leaderboard`, `rate_answer`, `decide_claim`, notes and handoffs (plus four web tools when SerpVet is set up) |
-| `src/crossvet/routing.py`, `classify.py` | `auto`: private requests, inputs, the kind of task, slots, goals, the ladder, and the explanation |
+| `src/crossvet/routing.py`, `classify.py`, `limits.py`, `learned.py` | `auto`: private requests, inputs, the kind of task, slots, goals, what a model can take, the ladder, the router learned from your ratings, and the explanation |
 | `src/crossvet/review.py`, `review_bench.py` | Second-vendor review with findings checked against the diff, fix rounds, decision records; the review benchmarks |
 | `src/crossvet/score.py` | The opt-in judge, shadow answers, calibration against your ratings, the leaderboard |
-| `src/crossvet/multi.py`, `bench.py`, `tuning.py` | Compare, challenge, blind replay; the Sarasota benchmark; route proposals from ratings |
+| `src/crossvet/multi.py`, `bench.py`, `tuning.py` | Compare, challenge, blind replay, the routers compared on your own questions; the Sarasota benchmark; route proposals from ratings |
 | `src/crossvet/lab.py`, `store.py`, `care.py`, `langfuse.py`, `handoff.py` | The lab file and the log; report, dashboard, export, backup; Langfuse sync; Claude Code and Codex handoffs (inside Crossvet or in a Herdr terminal) |
 | `src/crossvet/serpvet.py` | Optional web evidence from SerpVet: search, read, research, quote checks, grounded prompts |
 | `src/crossvet/service.py`, `Dockerfile`, `compose.yaml` | The server at login (launchd, systemd) with an optional weekly job; a container for a server |

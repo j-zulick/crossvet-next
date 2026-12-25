@@ -109,3 +109,18 @@ Each entry: the context, the decision, and what it costs.
 **Context.** systemd refuses a program whose path has quotes or a backslash in it, and expands `%` and `$` in the line that starts it, so the server did not start from some folders.
 **Decision.** The units run `/bin/sh -c "..."` with the paths quoted for the shell first and the whole line escaped for systemd after that. The server's line is `exec crossvet serve ...`, so the shell is replaced and systemd watches, restarts and stops Crossvet itself. `WorkingDirectory=~` names the home folder without writing its path.
 **Cost.** The unit file is harder to read than a plain command, and the tests need folders with awkward names to keep both layers of quoting right.
+
+## 22. auto checks what a model can take before it chooses, from facts you state
+**Context.** `auto` could put a model first that could not take the request (an image earlier in the chat, a file, too much text), or one the per-call cap then refused while a cheaper model in the same slot fitted.
+**Decision.** `limits.py` leaves those models out before anything orders or cuts the ladder, and the gate checks again. The facts come from `[capabilities]`; there is no built-in table, because a wrong or old fact would quietly take a good model away, and unknown leaves nothing out. The cap uses the same estimate as the check before the call. Leaving a model out never moves one of unknown cost forward.
+**Cost.** Without stated facts only the cap and Crossvet's own sending limits work. Sizes are estimates: four characters a token, and pictures are not counted.
+
+## 23. A failing provider rests, but only by order
+**Context.** While a provider is down, every `auto` request waits for it to fail before the next model is asked.
+**Decision.** `[router] cooldown_seconds` (off by default) puts its models last after a failure that says nothing about the request: no connection, a time limit, 408, 429 or 5xx. A bad request or a refused account does not count. Nothing is removed, so a slot with one provider still works, and a model you name is always called.
+**Cost.** The memory is per process: the terminal chat and the server each learn it for themselves.
+
+## 24. Two ways to name a slot beyond the rules, both off, and a free way to compare them
+**Context.** The rules call some requests "general", and one person's idea of a good answer differs from the rules'. Outside routers (RouteLLM, embedding routers, hosted ones) need training data, a model download or a service that sees every request.
+**Decision.** `classify_general` asks a small model for one word that code checks. `use = "learned"` counts words in your own rated answers, and must beat the rules on the newest answers, which it has not seen, before it decides anything. Neither ever sees or decides a private request. `crossvet replay --routers` compares the ways to route on your own history without a call.
+**Cost.** The small model costs a call and some waiting. The learned router needs 30 ratings and knows words, not meaning. A good rating counts for the slot the answer came from, which favours the rules.

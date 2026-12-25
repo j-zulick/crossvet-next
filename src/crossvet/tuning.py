@@ -85,6 +85,9 @@ def text(cv: Crossvet) -> str:
     accepted = cv.lab.routes("accepted")
     lines.append("\nAccepted routes (`crossvet tune rollback ID` undoes one):")
     lines += [f"  #{r['id']} {r['kind']} -> {r['model']}" for r in accepted] or ["  none"]
+    learned = cv.learned()
+    state = "in use" if cv.config.router_use == "learned" and learned.usable else "would be used" if learned.usable else "not used"
+    lines.append(f"\nLearned router ([router] use = \"learned\"): {state}; {learned.why()}.")
     return "\n".join(lines)
 
 

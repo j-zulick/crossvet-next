@@ -25,6 +25,7 @@ import httpx
 
 from crossvet.providers import (
     ANTHROPIC_OPENAI_URL,
+    Outage,
     ProviderError,
     Reply,
     _anthropic_key,
@@ -309,7 +310,7 @@ def send_stream(model: str, body: dict[str, Any], state: State | None = None,
         reply.stop = "error"
     except httpx.HTTPError as exc:
         if not started_output:
-            raise ProviderError(f"{type(exc).__name__} calling {httpx.URL(url).host}") from exc
+            raise Outage(f"{type(exc).__name__} calling {httpx.URL(url).host}") from exc
         reply.stop = "error"
     reply.truncated = reply.stop == "length"
     reply.seconds = round(time.monotonic() - started, 2)

@@ -4,6 +4,24 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-25
+
+### Fixed
+- `auto` recognizes GitHub, Slack and Google API tokens, and the phrase "attorney-client", as private. The first versions in the [earlier repository](https://github.com/j-zulick/crossvet) recognized all but the Google one; the 2.0 rewrite left them out, so such a request could go to a cloud model. **A question that only mentions attorney-client privilege is now treated as private too**, as one with "confidential" already was: it goes to your `private` slot, or is refused when you have none.
+- `auto` skips a model that could cost more than `[limits] max_usd_per_call` when another model on its list fits. Before, the request was refused although a cheaper model could answer it.
+- `auto` no longer tries to send a file or audio to a provider that Crossvet cannot send it to.
+
+### Added
+- `[capabilities."provider:model"]`: state what a model can take (`context`, `images`, `files`, `audio`, `tools`), and `auto` leaves it out of requests it cannot take, also when the image is in an earlier message. What you do not state changes nothing.
+- `[router] cooldown_seconds`: a provider that just failed goes last for that long. Off by default.
+- `[router] classify_general` and `classify_model`: a small model names the kind of a request the rules cannot. Off by default; it is a paid call. Nothing private is sent to it.
+- `[router] use = "learned"`: a router learned on this computer from your own ratings, used only while it beats the rules on answers it has not seen. Off by default; `crossvet tune` shows how it does.
+- `crossvet replay --routers`: compares the ways to route on your past questions, without calling a model.
+
+### Unchanged
+- A model you name yourself is never switched, and the daily and per-call caps still stop a call.
+- Commands, tools and the history and lab files.
+
 ## [1.0.13] - 2026-12-25
 
 ### Fixed

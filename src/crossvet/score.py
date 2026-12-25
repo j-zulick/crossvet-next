@@ -109,7 +109,7 @@ def _may_share(cv: Crossvet, turn: int, app: str, model: str, question: str, ans
     A turn logged before 1.0.7 does not say whether the rest of its request looked private, so it is not shared.
     A reply that is only tool calls, a citation check and a research review are steps, not answers.
     """
-    if app in ("citation-check", "research"):
+    if app in ("citation-check", "research", "classify"):
         return False
     if cv.config.score_apps and app not in cv.config.score_apps:
         return False
@@ -127,7 +127,7 @@ def candidates(cv: Crossvet, limit: int, since: float = 0.0) -> list[dict[str, A
         "SELECT a.id turn, a.model, a.author app, a.content answer, a.meta, q.content question FROM turns a JOIN turns q ON "
         "q.thread = a.thread AND q.id = a.id - 1 AND q.role = 'user' WHERE a.role = 'assistant' AND a.model != '' "
         "AND a.content != '' AND a.ts >= ? AND a.author NOT IN ('judge', 'shadow', 'bench', 'review', 'challenge', 'replay', "
-        "'citation-check', 'research') ORDER BY a.id DESC LIMIT ?", (since, limit * 20)).fetchall()
+        "'citation-check', 'research', 'classify') ORDER BY a.id DESC LIMIT ?", (since, limit * 20)).fetchall()
     done = {r["turn_id"] for r in cv.lab.db.execute("SELECT turn_id FROM scores WHERE shadow_of IS NULL AND judge NOT LIKE ?",
                                                     (CITATIONS,)).fetchall()}
     out: list[dict[str, Any]] = []

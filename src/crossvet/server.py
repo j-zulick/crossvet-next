@@ -339,6 +339,8 @@ def create_app(cv: Crossvet | None = None, token: str | None = None):
             return error(402, str(exc), "account_refused")
         except routing.PrivateRequest as exc:
             return error(400, str(exc), "private_request")
+        except routing.NoModelFits as exc:
+            return error(400, str(exc), "no_model_fits")
         except ValueError as exc:  # an unknown model name
             return error(400, str(exc), "unknown_model")
         except ProviderError as exc:

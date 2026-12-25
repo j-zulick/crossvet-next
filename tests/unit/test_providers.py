@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from crossvet import providers
-from crossvet.providers import AccountError, ProviderError, Reply
+from crossvet.providers import AccountError, Outage, ProviderError, Reply
 
 
 def recorder(handler):
@@ -71,7 +71,8 @@ def test_a_server_that_ignores_stream_still_works(monkeypatch):
 
 @pytest.mark.parametrize(("status", "text", "kind"), [
     (401, "bad key", AccountError), (402, "pay", AccountError), (429, "You exceeded your current quota", AccountError),
-    (429, "rate limited, slow down", ProviderError), (500, "oops", ProviderError)])
+    (429, "rate limited, slow down", Outage), (500, "oops", Outage), (503, "busy", Outage),
+    (408, "timeout", Outage), (400, "bad request", ProviderError), (404, "no such model", ProviderError)])
 def test_account_refusals_are_told_apart_from_other_errors(monkeypatch, status, text, kind):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
     transport, _ = recorder(lambda r: httpx.Response(status, text=text))

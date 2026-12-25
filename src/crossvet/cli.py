@@ -282,7 +282,7 @@ def cmd_chat(args: argparse.Namespace) -> int:
                     else:
                         pieces.append(item)
                         print(item, end="", flush=True)
-            except routing.PrivateRequest as exc:
+            except (routing.PrivateRequest, routing.NoModelFits) as exc:
                 status.stopped(exc)
                 messages.append(previous)
                 print(f"\n{retry_model} did not answer: {exc}")
@@ -347,7 +347,7 @@ def _chat_answer(cv, model: str, messages: list, thread: str, grounding=None) ->
     except KeyboardInterrupt:
         status.report("clear")
         raise
-    except (providers.ProviderError, RuntimeError, routing.PrivateRequest) as exc:
+    except (providers.ProviderError, RuntimeError, routing.PrivateRequest, routing.NoModelFits) as exc:
         status.stopped(exc)
         messages.pop()
         print(f"\n{model} did not answer: {exc}\nPick another with /model NAME, or try again.")
@@ -484,6 +484,9 @@ def cmd_route(args: argparse.Namespace) -> int:
 
     text = " ".join(args.text) if args.text else sys.stdin.read()
     cfg = load_config()
+    if cfg.router_use == "learned":  # it is built from the ratings in the log
+        print(_cv().decide(args.model, [{"role": "user", "content": text}]).explain())
+        return 0
     orderer = None
     if cfg.ranker != "native":  # the same opt-in ranker ask and explain_route use
         from crossvet import blockrun
@@ -715,10 +718,17 @@ def cmd_tune(args: argparse.Namespace) -> int:
 
 
 def cmd_replay(args: argparse.Namespace) -> int:
-    """Re-ask past questions on another model; a blind judge compares."""
+    """Re-ask past questions on another model; a blind judge compares. Or compare the routers, without any call."""
     from crossvet import multi
 
-    result = multi.replay(_cv(), args.model, args.judge or "", limit=args.n)
+    if args.routers:
+        print(multi.routers_text(multi.compare_routers(_cv(), limit=args.n or 200)))
+        return 0
+    if not args.model:
+        print("`crossvet replay` needs -m MODEL to ask your past questions again, or --routers to compare the ways "
+              "auto can choose (no model is called)", file=sys.stderr)
+        return 2
+    result = multi.replay(_cv(), args.model, args.judge or "", limit=args.n or 10)
     print(f"{result['candidate']}: {result['candidate_wins']} wins, {result['ties']} ties, {result['logged_wins']} losses "
           f"on {result['judged']} judged of {result['questions']} past questions (${result['cost']:.4f})")
     for row in result["rows"]:
@@ -956,10 +966,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("action", nargs="?", default="show", choices=("show", "accept", "reject", "rollback", "scores", "auto"))
     p.add_argument("id", nargs="?", type=int, default=0)
     p.set_defaults(func=cmd_tune)
-    p = sub.add_parser("replay", help="past questions on another model, judged blind")
-    p.add_argument("-m", "--model", required=True)
+    p = sub.add_parser("replay", help="past questions on another model, judged blind; or --routers, free")
+    p.add_argument("-m", "--model", default="")
+    p.add_argument("--routers", action="store_true", help="what rules, scores and learned would each have chosen; no model is called")
     p.add_argument("--judge", default="", help="default: the strongest model from another vendor")
-    p.add_argument("-n", type=int, default=10)
+    p.add_argument("-n", type=int, default=0, help="how many past questions (default 10; 200 with --routers)")
     p.set_defaults(func=cmd_replay)
     p = sub.add_parser("handoff", help="a task to Claude Code or Codex (or: handoff status ID, handoff result ID, handoff stop ID)")
     p.add_argument("agent", choices=("claude-code", "codex", "status", "result", "stop"))

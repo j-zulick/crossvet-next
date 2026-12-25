@@ -43,15 +43,52 @@ anthropic:claude-opus-5-5 answers. Kind of task: code (difficulty 3): it is abou
 "race condition". Slot: strong; goal: auto. If it fails, Crossvet tries openai:gpt-6.1-sol.
 ```
 
-1. **Private first.** A request that looks private (an API key, a card or ID number, "confidential", `[private]`) only goes to the `private` slot, a model on your own machine. With no private slot it is refused and sent nowhere. The whole conversation is checked, tool calls and results included, because a model is sent all of it each time: while something private is in what is sent, `auto` keeps the conversation private too. An answer to a private request, or from the `private` slot, counts as private too while it is in what is sent, even when the private text no longer is. The server recognizes a conversation by its first question, or by the `x-crossvet-thread` header. An app that sends neither, that edits the answer or stops it halfway, or that asks a question again without its answer, is judged only by what it sends. A stock reply such as "OK" is recognized only with its question. A tool call is recognized by its id, or by its name and arguments when it has none; not when the app gives it another id. Conversations that start with the same question count as one without the header, so the same short answer to a private request in one keeps the other private too. In web sources, as in an app's own instructions, only keys, card and ID numbers and `[private]` count, because "confidential" is on many public pages. Start a new conversation to leave it behind.
+1. **Private first.** A request that looks private (an API key, a GitHub, Slack or Google token, a card or ID number, "confidential", "attorney-client", `[private]`) only goes to the `private` slot, a model on your own machine. With no private slot it is refused and sent nowhere. The whole conversation is checked, tool calls and results included, because a model is sent all of it each time: while something private is in what is sent, `auto` keeps the conversation private too. An answer to a private request, or from the `private` slot, counts as private too while it is in what is sent, even when the private text no longer is. The server recognizes a conversation by its first question, or by the `x-crossvet-thread` header. An app that sends neither, that edits the answer or stops it halfway, or that asks a question again without its answer, is judged only by what it sends. A stock reply such as "OK" is recognized only with its question. A tool call is recognized by its id, or by its name and arguments when it has none; not when the app gives it another id. Conversations that start with the same question count as one without the header, so the same short answer to a private request in one keeps the other private too. In web sources, as in an app's own instructions, only keys, card and ID numbers and `[private]` count, because "confidential" and the like are on many public pages. The words count wherever you type them: "What is attorney-client privilege?" is treated as private too. Start a new conversation to leave it behind.
 2. **Inputs.** Images go to the `vision` slot; a request longer than `[router] long_chars` goes to `long`.
 3. **Kind of task.** The rules name one of: code, review, writing, summarize, extract, translate, reasoning, fresh, quick, general, with a difficulty from 1 to 3. `[routes]` maps each kind to a slot (code and reasoning to `strong`; writing and general to `balanced`; quick, summarize, extract and translate to `quick`; review to `reviewer`, which prefers another vendor than the one being reviewed). Hard tasks move up to `strong`.
 4. **Your accepted routes.** A route you accepted with `crossvet tune` puts its model first for that kind.
 5. **Goal.** `auto` keeps your slot order; `crossvet/cheapest` and `crossvet/best` sort the slot by list price; `crossvet/fastest` by the median time each model took in your own log.
+6. **What a model can take.** Before the ladder is ordered or cut, `auto` leaves out each model that cannot take the request, and the reason names it: see [What a model can take](#what-a-model-can-take).
 
 The models after the first are the ladder. After an error, an empty answer or, when JSON was asked for, invalid JSON, Crossvet tries the next one, at most `[router] max_steps` times (`escalate = false` turns this off). A JSON answer is held back until it has been checked, so you never see the one that failed. An answer that has already started streaming is never replaced. A model you named yourself is never switched.
 
 `/why` (or `crossvet why`) shows the last decision: kind, slot, reason, and each attempt with its outcome. `/retry stronger` asks the last question again one slot up (quick → balanced → strong → best). Slots: `quick`, `balanced`, `strong`, `long`, `vision`, `reviewer`, `private`. Without a settings file they are filled from the built-in table with the models your keys can call.
+
+### What a model can take
+
+`auto` leaves out a model that:
+
+- you stated cannot take what the conversation holds, in any message: images, files, audio or tools;
+- has a stated `context` smaller than the request (about 4 characters a token) plus the longest answer it may give;
+- could cost more than `[limits] max_usd_per_call`, by the same estimate that would refuse the call. A model without a price is not moved forward by this;
+- Crossvet itself cannot send a file or audio to: Anthropic when a model is asked directly, OpenAI when an agent's request is passed through.
+
+```toml
+[capabilities."ollama:gemma3"]
+context = 8192     # tokens, question and answer together
+images = false     # also files, audio, tools
+```
+
+What you do not state is unknown, and unknown leaves nothing out; Crossvet has no built-in list of these facts. When no model is left, `auto` tries the `vision` slot (for images) and then the `long` slot, and otherwise refuses the request and says why for each model. A private request stays in the `private` slot or is refused. When every model is over the per-call cap, the cap refuses the call as before. A model you name yourself is always called.
+
+### When a provider keeps failing
+
+```toml
+[router]
+cooldown_seconds = 60   # 0 (default) = off
+```
+
+After a failed connection, a time limit, too many requests (429) or a server error (5xx), `auto` puts that provider's models last for this long, so the next requests do not wait for it first. A whole answer from it ends the rest. It only changes the order, and never puts a model without a price ahead while a per-call cap is set. The state is kept in memory: a restart clears it.
+
+### A small model for unclear requests
+
+```toml
+[router]
+classify_general = true   # default false
+classify_model = "luna"   # "" = the cheapest model in the quick slot
+```
+
+When the rules find no kind of task ("general"), a small model is asked for one word from the list. Any other reply, an error or a cap leaves "general" in place. This is a paid call before the answer: it is logged as the app `classify`, counts toward your caps, and is made once per text until a restart. It gets at most the first 4,000 characters of your latest message. It is never made for a request that looks private or follows a private answer (also with `private_auto = false`), for images, files, audio or long requests, or when you name a model or a slot. `crossvet route` and `explain_route` do not make it, so they show the rules' choice.
 
 ## Hermes and other OpenAI-style apps
 
@@ -161,6 +198,19 @@ Rate any answer with `/good` or `/bad [note]` in a chat, `crossvet rate good|bad
 
 `crossvet tune` shows, per kind of task, how often each model that auto chose was rated good, and proposes putting another model first for a kind when it was rated good clearly more often (at least 5 ratings each and 15 points better). A proposal changes nothing until you run `crossvet tune accept ID`; `crossvet tune rollback ID` undoes an accepted route.
 
+### A router learned from your ratings
+
+```toml
+[router]
+use = "learned"     # rules (default) | scores | learned
+```
+
+Each rated answer that `auto` chose is an example: rated good, its slot was right; rated bad, the next slot up would have been (a bad answer from `strong` teaches nothing). A word count per slot, kept in memory and built on this computer without any model, then picks quick, balanced or strong. It is used only with at least 30 examples, only while it is right about the newest fifth of them more often than the rules (it is tested on those before it learns from them), and only when it is at least 60% sure of the request; otherwise the rules decide and the reason says so. `crossvet tune` shows how it does, also while it is off. Private answers, answers logged before 1.0.7, slots, goals and models you named, and requests that needed a second model teach nothing. Private requests, images, long requests, reviews and routes you accepted are decided before it.
+
+### Compare the routers on your own questions
+
+`crossvet replay --routers [-n 200]` shows, for your past questions, how often `rules`, `scores` and `learned` would each have chosen the model that answered, how many answers you rated good they would have kept, and how many you rated bad they would have moved. No model is called and nothing is written. It goes by the text of the last question alone.
+
 ## Several vendors at once
 
 - `crossvet compare -m opus -m sol "..."` (or `compare_models`): the same question to two to six models in parallel, each answer with its cost.
@@ -215,7 +265,7 @@ Once the judge has scored enough of your answers, `auto` can route from those sc
 
 ```toml
 [router]
-use = "scores"      # rules (default) | scores
+use = "scores"      # rules (default) | scores | learned
 margin = 0.3        # score points a cheaper model may trail the best by
 min_scores = 20     # judged answers a model needs for a kind before its scores count
 explore = 0.05      # share of these requests that try the second choice, so other models keep being scored
@@ -302,6 +352,7 @@ Keys come from the environment, `./.env` or `~/.config/crossvet/.env` (the envir
 | `crossvet compare -m A -m B TEXT` | The same question to several models |
 | `crossvet challenge [--turn N] [-m MODEL]` | Another vendor's model checks an answer |
 | `crossvet replay -m MODEL [--judge J] [-n N]` | Past questions on another model, judged blind |
+| `crossvet replay --routers [-n N]` | What rules, scores and learned would each have chosen for past questions; calls nothing |
 | `crossvet bench [-m M ...] [--suite S] [--limit N] [--run-code] [--out DIR]` | The Sarasota benchmark (`--review [--set planted\|hard\|all] [--repeat N]`: the review benchmark) |
 | `crossvet score [run\|shadow\|calibrate] [--limit N] [--all]`, `crossvet leaderboard [--days N]` | Judge a sample of answers (opt-in); score per model and kind |
 | `crossvet review --task T [--staged\|--base B] [--author A] [--reviewer R] [--fix [--apply] [--rounds N]] [--json]` | Another vendor reviews a change |

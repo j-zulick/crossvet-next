@@ -22,6 +22,12 @@ words: ``/why`` shows it, ``crossvet route TEXT`` shows it without calling anyth
 6. The goal orders the slot: ``auto`` keeps your order; ``cheapest`` and ``best`` sort by list price;
    ``fastest`` by the median time each model took in your own log.
 
+   With ``[router] use = "learned"``, a small model of your own ratings may pick the slot instead (learned.py).
+7. Models that cannot take the request (``[capabilities]``: images, files, audio, tools, length) or could cost more
+   than the per-call cap are left out before the ladder is ordered or cut (limits.py). When none is left, the vision
+   slot (images) or the long slot (length) is tried; then the request is refused, saying why for each model.
+8. With ``[router] cooldown_seconds``, a provider that just failed goes last for that long.
+
 The models after the first form the ladder that escalation climbs (core.py): after an error, an
 empty answer or invalid JSON, the next model is tried. The ladder holds at most ``[router] max_steps``
 models after the first (none with ``escalate = false``).
@@ -45,24 +51,26 @@ import json
 import random
 import re
 import statistics
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field, replace
 from typing import Any
 
-from crossvet import providers
+from crossvet import limits, providers
 from crossvet.classify import Task, classify
 from crossvet.config import GOALS, SLOTS, Config, callable_now
+from crossvet.limits import over_cap as _over_cap
 from crossvet.providers import text_of
 
 REQUEST = "(request)"  # the role private_in is given for what an agent's request holds beside its messages
 AUTO_NAMES = ("auto", "crossvet/auto")
 LADDER = ("quick", "balanced", "strong")
 _MARKS = (r"\[private\]|\bconfidential\b|\bdo not share\b|\bsk-[A-Za-z0-9_-]{16,}|\bAKIA[0-9A-Z]{16}\b|-----BEGIN [A-Z ]*PRIVATE KEY|"
-          r"\b\d{3}-\d{2}-\d{4}\b|")
+          r"\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}|\bxox[baprs]-[A-Za-z0-9-]{10,}|\bAIza[A-Za-z0-9_-]{35}|"
+          r"\battorney[- ]client\b|\b\d{3}-\d{2}-\d{4}\b|")
 _PRIVATE = re.compile(_MARKS + r"\b(?:\d[ -]?){15,16}\b", re.IGNORECASE)
 _CARD = r"\b(?:\d{15,16}|\d{4}([ -])\d{4}\1\d{4}\1\d{4}|\d{4}([ -])\d{6}\2\d{5})\b"  # as cards are written: 4-4-4-4 or 4-6-5
 _PRIVATE_DATA = re.compile(_MARKS + _CARD, re.IGNORECASE)  # for text you did not type
-_PRIVATE_WORDS = ("confidential", "do not share")  # in instructions and web pages these are rules and policies, not private text
+_PRIVATE_WORDS = ("confidential", "do not share", "attorney-client", "attorney client")  # in instructions and web pages these are rules and policies, not private text
 _CARD_START = re.compile(r"3[47]\d{13}|(?:[456]\d{3}|35[2-8]\d|2(?:22[1-9]|2[3-9]\d|[3-6]\d\d|7[01]\d|720))\d{12}")
 _NAME = re.compile(r"sk-[a-z_-]+")  # a style or package name (sk-fading-circle), not a key: keys have digits or capitals
 _EMBEDDED_IMAGE = re.compile(r"data:image/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]*")
@@ -72,6 +80,10 @@ _CONTROL = {"n": "\n", "r": "\r", "t": "\t", "b": "\b", "f": "\f"}
 
 class PrivateRequest(ValueError):
     """A request that looks private has nowhere private to go."""
+
+
+class NoModelFits(ValueError):
+    """No model auto may choose can take the request."""
 
 
 class GateRefused(RuntimeError):
@@ -97,6 +109,8 @@ class Decision:
     native: list[str] = field(default_factory=list, repr=False)  # the rules' ladder, before any orderer
     input_tokens: int = 0  # rough size of the whole conversation, for the per-call cap check on a reordered ladder
     output_tokens: int = 0  # the output limit the request will carry (0 = [limits] max_output_tokens), for the same check
+    needs: limits.Needs | None = field(default=None, repr=False)  # what the request asks of a model; the gate checks it again
+    capped: bool = field(default=False, repr=False)  # some model fits the per-call cap, so none above it may be on the ladder
 
     def explain(self) -> str:
         """Return the decision in one paragraph."""
@@ -158,7 +172,7 @@ def looks_private(text: str, *, yours: bool = True, words: bool = True) -> str:
 
     ``yours=False`` is for text you did not type (tool results, answers, an app's instructions), which is full of
     dates, ids and number columns: there a long number counts only when it is a card number. ``words=False`` ignores
-    "confidential" and "do not share".
+    "confidential", "do not share" and "attorney-client".
     """
     if yours:
         return _find(text or "", _PRIVATE, yours, words)
@@ -294,6 +308,11 @@ def gate(cfg: Config, decision: Decision) -> None:
             raise GateRefused(f"{model} is on the ladder but cannot be called now; nothing was sent")
         if private is not None and model not in private:
             raise GateRefused(f"{model} is not in the private slot, and this request may only go there; nothing was sent")
+        problem = limits.cannot(cfg, model, decision.needs) if decision.needs else ""
+        if decision.needs and decision.capped and not problem and cfg.price(model) is not None:
+            problem = _over_cap(cfg, model, decision.needs.cap_tokens, decision.needs.output_tokens)
+        if problem:
+            raise GateRefused(f"{model} is on the ladder but {problem}; nothing was sent")
     if decision.native:
         problem = _moved_over_cap(cfg, decision.native, decision.ladder, decision.input_tokens, decision.output_tokens)
         if problem:
@@ -310,16 +329,49 @@ def _moved_over_cap(cfg: Config, native: list[str], ladder: list[str], input_tok
     return ""
 
 
-def _over_cap(cfg: Config, model: str, input_tokens: int, output_tokens: int = 0) -> str:
-    """Why ``model`` may not be moved to the front under the per-call cap ("" when it may)."""
-    if cfg.max_usd_per_call <= 0:
-        return ""
-    worst = cfg.cost(model, input_tokens, output_tokens or cfg.max_output_tokens)
-    if worst is None:
-        return "has no price while a per-call cap is set"
-    if worst > cfg.max_usd_per_call:
-        return f"could cost ${worst:.4f}, above the ${cfg.max_usd_per_call:.4f} per-call cap"
-    return ""
+def _rested(ladder: list[str], resting: Iterable[str]) -> list[str]:
+    """Return the ladder with the models of providers that just failed at the end; none is added or removed."""
+    tired = [m for m in ladder if providers.split(m)[0] in resting]
+    return [m for m in ladder if m not in tired] + tired
+
+
+def _rest(cfg: Config, ladder: list[str], resting: Iterable[str], needs: limits.Needs, why: str) -> tuple[list[str], str]:
+    """Put the providers that just failed last, unless that moves a model forward that the per-call cap cannot allow."""
+    moved = _rested(ladder, resting)
+    if moved == ladder or _moved_over_cap(cfg, ladder, moved, needs.cap_tokens, needs.output_tokens):
+        return ladder, why
+    return moved, f"{why}; {', '.join(sorted(set(resting)))} failed a moment ago, so its models go last"
+
+
+def _limited(cfg: Config, ladder: list[str], needs: limits.Needs) -> tuple[list[str], bool, str]:
+    """Return the models that can take the request, whether the cap was applied, and what was left out and why.
+
+    When the cap alone leaves nothing, the able models stay, so that the call is refused by the cap and says so.
+    """
+    out = {m: problem for m in ladder if (problem := limits.cannot(cfg, m, needs))}
+    able = [m for m in ladder if m not in out]
+    kept, dear = limits.within_cap(cfg, able, needs)
+    if kept:
+        out.update(dear)
+    return kept or able, bool(kept), ", ".join(f"{m} {problem}" for m, problem in out.items())
+
+
+def _fitting(cfg: Config, ladder: list[str], slot: str, needs: limits.Needs, why: str, *,
+             forced: bool) -> tuple[list[str], str, bool, str]:
+    """Return the ladder of models that can take the request, its slot, whether the cap was applied, and the reason."""
+    kept, capped, note = _limited(cfg, ladder, needs)
+    if not kept and not forced:
+        for other in (["vision"] if needs.images else []) + ["long"]:
+            more = _callable(cfg.slot_models(other)) if cfg.slots.get(other) and other != slot else []
+            kept, capped, more_note = _limited(cfg, [m for m in more if m not in ladder], needs)
+            note += more_note and f", {more_note}"
+            if kept:
+                slot, why = other, f"{why}; no model there can take it, so the {other} slot is used"
+                break
+    if not kept:
+        raise NoModelFits(f"no model auto may choose can take this request: {note}. Nothing was sent. Name a model yourself, "
+                          "or correct [capabilities] or [slots] in crossvet.toml")
+    return kept, slot, capped, why + (note and f"; left out: {note}")
 
 
 def _apply_orderer(orderer: Orderer, ladder: list[str], task: Task, text: str = "") -> tuple[list[str], list[str], str]:
@@ -344,7 +396,7 @@ def decide(cfg: Config, messages: list[dict[str, Any]], name: str = "auto", *, o
     ``rules`` are :func:`by_rules`'s keywords. An ``orderer`` may reorder the ladder the rules built, never extend it.
     ``input_tokens`` and ``output_tokens`` size the request as it will be sent, for the per-call cap check.
     """
-    decision = by_rules(cfg, messages, name, **rules)
+    decision = by_rules(cfg, messages, name, output_tokens=output_tokens, **rules)
     if orderer is not None:
         text = next((text_of(m.get("content")) for m in reversed(messages) if m.get("role") == "user"), "")
         # sized like the largest request Crossvet sends for it: the caller's own size (tools, web sources) if given,
@@ -354,9 +406,11 @@ def decide(cfg: Config, messages: list[dict[str, Any]], name: str = "auto", *, o
             sent = len(json.dumps(messages, default=str)) // 4 + 1
         except ValueError:  # a message that cannot be written as JSON (a circular reference): count its text
             sent = len("".join(text_of(m.get("content")) for m in messages)) // 4 + 1
-        decision.input_tokens = max(sent, input_tokens or 0)
+        decision.input_tokens = max(sent, input_tokens or 0, decision.needs.cap_tokens if decision.needs else 0)
         decision.output_tokens = output_tokens or cfg.max_output_tokens
-        ladder, decision.dropped, note = _apply_orderer(orderer, decision.ladder, classify(text), text)
+        task = replace(classify(text), kind=decision.kind)
+        ladder, decision.dropped, note = _apply_orderer(orderer, decision.ladder, task, text)
+        ladder = _rested(ladder, rules.get("resting") or ())
         problem = _moved_over_cap(cfg, decision.native, ladder, decision.input_tokens, decision.output_tokens)
         if problem:
             ladder, note = list(decision.native), (f"; the ordering source moved {problem}, "
@@ -366,20 +420,34 @@ def decide(cfg: Config, messages: list[dict[str, Any]], name: str = "auto", *, o
     return decision
 
 
+def rule_slot(cfg: Config, task: Task) -> tuple[str, str]:
+    """Return the slot the rules give a kind of task, and why."""
+    slot = cfg.routes.get(task.kind, "balanced")
+    if task.difficulty >= 3 and slot in ("quick", "balanced"):
+        return "strong", task.reason + "; hard tasks go to the strong slot"
+    return slot, task.reason
+
+
 def by_rules(cfg: Config, messages: list[dict[str, Any]], name: str = "auto", *, pinned: dict[str, str] | None = None,
              store: Any = None, author: str = "", board: dict[str, Any] | None = None, trusted: bool = True,
              rng: random.Random | None = None, sent: list[dict[str, Any]] | None = None,
-             earlier: str = "") -> Decision:
+             earlier: str = "", kind: str = "", learned: Any = None, resting: Iterable[str] = (), tools: Any = None,
+             relayed: bool = False, cap_tokens: int | None = None, output_tokens: int | None = None) -> Decision:
     """Choose the model for a request that named ``auto``, a slot or a goal, by Crossvet's rules alone.
 
     ``sent`` is what will be sent when that is more than ``messages`` (web sources, other fields); it is checked for private text.
     ``earlier`` says why the request is private when its text does not show it (an answer to a private request).
+    ``kind`` is what a small model called a "general" request; ``learned`` is a :class:`crossvet.learned.Learned`.
+    ``resting`` are the providers that just failed. ``tools``, ``relayed``, ``cap_tokens`` (as ``Crossvet.check`` counts
+    the request) and ``output_tokens`` say what a model must be able to take.
     """
     low = (name or "auto").strip().lower()
     forced = low.split("/", 1)[1] if low.startswith("crossvet/") else ""
     goal = forced if forced in GOALS else cfg.goal
     text = next((text_of(m.get("content")) for m in reversed(messages) if m.get("role") == "user"), "")
     task: Task = classify(text)
+    if kind and task.kind == "general":
+        task = replace(task, kind=kind, reason=f"the rules could not name the kind of task; a small model called it {kind}")
     private = (private_in(messages if sent is None else sent) or earlier) if cfg.private_auto else ""
     if forced == "private" or private:
         slot, why = "private", (f"it looks private ({private})" if private else "you asked for the private slot")
@@ -390,10 +458,10 @@ def by_rules(cfg: Config, messages: list[dict[str, Any]], name: str = "auto", *,
     elif len(text) > cfg.long_chars:
         slot, why = "long", f"it is long ({len(text):,} characters)"
     else:
-        slot = cfg.routes.get(task.kind, "balanced")
-        why = task.reason
-        if task.difficulty >= 3 and slot in ("quick", "balanced"):
-            slot, why = "strong", why + "; hard tasks go to the strong slot"
+        slot, why = rule_slot(cfg, task)
+        if cfg.router_use == "learned" and not forced and slot in LADDER and task.kind not in (pinned or {}):
+            picked, note = learned.choose(text) if learned is not None else ("", "nothing was learned yet")
+            slot, why = (picked, note) if picked else (slot, f"{why}; rules decide ({note})")
     models = cfg.slot_models(slot)
     if slot == "reviewer" and author:
         other = [m for m in models if providers.split(m)[0] != providers.split(author)[0]]
@@ -410,6 +478,9 @@ def by_rules(cfg: Config, messages: list[dict[str, Any]], name: str = "auto", *,
         ladder = _callable([*scored, *order(cfg, models, goal, store)])
     else:
         ladder = _callable(order(cfg, models, goal, store) if not pin else [models[0], *order(cfg, models[1:], goal, store)])
+    needs = limits.read(cfg, [m for m in (messages if sent is None else sent) if m.get("role") != REQUEST], tools=tools,
+                        relayed=relayed, cap_tokens=cap_tokens, output_tokens=output_tokens)
+    capped = False
     if slot == "private":
         if not ladder:
             raise PrivateRequest(f"this request {why[3:] if why.startswith('it ') else why}, and no private model is set, so "
@@ -417,16 +488,25 @@ def by_rules(cfg: Config, messages: list[dict[str, Any]], name: str = "auto", *,
                                  "computer), remove the private details, or name a model yourself."
                                  + (" The whole conversation is sent each time, so a new conversation leaves that message behind."
                                     if private.endswith("in an earlier message") or private.endswith("in a tool result") else ""))
+        ladder, capped, note = _limited(cfg, ladder, needs)
+        if not ladder:
+            raise PrivateRequest(f"this request {why[3:] if why.startswith('it ') else why}, and no model in the private slot "
+                                 f"can take it ({note}), so it was not sent anywhere.")
+        why += note and f"; left out: {note}"
+        ladder, why = _rest(cfg, ladder, resting, needs, why)
     else:
         if slot in LADDER:
             for higher in LADDER[LADDER.index(slot) + 1:]:
                 ladder += [m for m in _callable(cfg.slot_models(higher)) if m not in ladder]
+        if ladder:
+            ladder, slot, capped, why = _fitting(cfg, ladder, slot, needs, why, forced=bool(forced))
+            ladder, why = _rest(cfg, ladder, resting, needs, why)
         if not ladder:
             raise ValueError("auto found no model it can call: add an API key (`crossvet doctor` shows which are set) "
                              "or fill [slots] in crossvet.toml")
     ladder = ladder[: 1 + (cfg.max_steps if cfg.escalate else 0)]  # only the models escalation would try
     return Decision(model=ladder[0], slot=slot, goal=goal, kind=task.kind, difficulty=task.difficulty, reason=why,
-                    ladder=ladder, wants_json=task.wants_json)
+                    ladder=ladder, wants_json=task.wants_json, needs=needs, capped=capped)
 
 
 def stronger(cfg: Config, last: dict[str, Any] | None) -> str:
