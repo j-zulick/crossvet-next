@@ -143,9 +143,9 @@ Hermes and other agents send `tools` and tool results. Crossvet passes the whole
 
 ## Costs and caps
 
-- **Cost of each answer:** the vendor's list price times the tokens (`[prices]`, with a built-in table for the models this project tests, dated in `config.py`), or the cost OpenRouter reports. A model with no price shows "price unknown" and counts as $0 for the daily cap; `crossvet doctor` lists such models.
+- **Cost of each answer:** the vendor's list price times the tokens (`[prices]`, with a built-in table for the models this project tests, dated in `config.py`), or the cost OpenRouter reports. For Claude Haiku 5.5 above 100,000 input tokens and the OpenAI models in that table above 272,000, the whole request counts at the vendor's higher long-prompt price; `crossvet models`, `crossvet/cheapest` and `crossvet/best` go by the normal price. A price you set under `[prices]` counts at every length. A model with no price shows "price unknown" and counts as $0 for the daily cap; `crossvet doctor` lists such models.
 - **Daily cap** (`max_usd_per_day`, default $5): once today's logged spend reaches it, calls stop until midnight.
-- **Per-call cap** (`max_usd_per_call`, default $0.50): before each call, the worst case (the request's size plus the full output limit, or a relayed request's own `max_tokens`) is priced; a call that could pass the cap is refused before it is made.
+- **Per-call cap** (`max_usd_per_call`, default $0.50): before each call, the worst case (the request's size plus the full output limit, or a relayed request's own `max_tokens`) is priced; a call that could pass the cap is refused before it is made. The size is an estimate (4 characters per token), so a call can turn out somewhat dearer than estimated, most of all just above the length where a model's long-prompt price starts; the daily cap counts the tokens the provider reports.
 - **Refused keys:** a provider that answers 401, 402, or a quota or billing refusal is not called again until you restart Crossvet.
 - **Limits:** `max_output_tokens` (4,000), `timeout_seconds` (120) for every call, and `max_request_bytes` (2 MB) for the server.
 

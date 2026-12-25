@@ -24,8 +24,8 @@ from crossvet import providers
 HOME = Path.home() / ".config" / "crossvet"
 
 # Models this project has called live, with their short names and list prices in USD per million
-# tokens (input, output), from the vendors' pricing pages on 2026-12-25. Prices are for
-# prompts up to 100,000 tokens (Anthropic) and 272,000 tokens (OpenAI); longer prompts cost more.
+# tokens (input, output), from the vendors' pricing pages on 2026-12-25. For some
+# of them a very long prompt costs more: see LONG_PROMPT.
 KNOWN_DATE = "2026-12-25"
 KNOWN: dict[str, tuple[float, float, tuple[str, ...]]] = {
     "anthropic:claude-fable-5-2": (8.0, 40.0, ("fable",)),
@@ -43,6 +43,16 @@ KNOWN: dict[str, tuple[float, float, tuple[str, ...]]] = {
 # not the time zone, so the change counts from midnight UTC: for some hours too much rather than too little in the US.
 PRICE_CHANGES: dict[str, tuple[tuple[datetime, float, float], ...]] = {
     "google:gemini-3.7-flash": ((datetime(2027, 1, 1, tzinfo=UTC), 1.50, 7.50),),  # cloud.google.com pricing, 2026-12-25
+}
+# Above this many input tokens, cached ones included, the whole request costs this much (input, output). The others cost
+# the same at every length (platform.claude.com, developers.openai.com and cloud.google.com pricing, 2026-12-25).
+LONG_PROMPT: dict[str, tuple[int, float, float]] = {
+    "anthropic:claude-haiku-5-5": (100_000, 0.50, 2.50),
+    "openai:gpt-6.1-sol": (272_000, 4.0, 15.0),
+    "openai:gpt-6.1-terra": (272_000, 2.0, 7.50),
+    "openai:gpt-6-luna": (272_000, 0.20, 0.75),
+    "openai:gpt-6.2-astra": (272_000, 16.0, 60.0),
+    "openai:gpt-6.2-sol": (272_000, 4.0, 15.0),
 }
 # The built-in default: the first of these your keys can call.
 DEFAULT_ORDER = ("anthropic:claude-sonnet-5-5", "openai:gpt-6.1-terra")
@@ -136,10 +146,12 @@ class Config:
         raise ValueError(f"unknown model {name!r}: write provider:model (for example openai:gpt-6.1-sol) "
                          f"or a short name ({known})")
 
-    def price(self, model: str, at: float | None = None) -> tuple[float, float] | None:
-        """USD per million tokens (input, output) for a model now, or at a time; ``None`` when no price is known."""
+    def price(self, model: str, at: float | None = None, prompt_tokens: int = 0) -> tuple[float, float] | None:
+        """USD per million tokens (input, output) now, or at a time, for a prompt this long; ``None`` when no price is known."""
         if model in self.prices:
             return self.prices[model]
+        if model in LONG_PROMPT and prompt_tokens > LONG_PROMPT[model][0]:
+            return LONG_PROMPT[model][1:]
         known = KNOWN.get(model)
         now = time.time() if at is None else at
         changed = [(new_in, new_out) for start, new_in, new_out in PRICE_CHANGES.get(model, ()) if start.timestamp() <= now]
@@ -147,7 +159,7 @@ class Config:
 
     def cost(self, model: str, input_tokens: int, output_tokens: int) -> float | None:
         """List-price cost of a call, or ``None`` when the model has no price."""
-        price = self.price(model)
+        price = self.price(model, prompt_tokens=input_tokens)
         return None if price is None else (input_tokens * price[0] + output_tokens * price[1]) / 1_000_000
 
     def menu(self) -> list[str]:
