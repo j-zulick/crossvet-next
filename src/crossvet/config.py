@@ -13,8 +13,10 @@ providers whose keys are set. API keys are never in the file: they come from the
 from __future__ import annotations
 
 import os
+import time
 import tomllib
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 
 from crossvet import providers
@@ -22,9 +24,9 @@ from crossvet import providers
 HOME = Path.home() / ".config" / "crossvet"
 
 # Models this project has called live, with their short names and list prices in USD per million
-# tokens (input, output), from the vendors' pricing pages and model lists on 2026-12-02. Prices are for
+# tokens (input, output), from the vendors' pricing pages on 2026-12-25. Prices are for
 # prompts up to 100,000 tokens (Anthropic) and 272,000 tokens (OpenAI); longer prompts cost more.
-KNOWN_DATE = "2026-12-02"
+KNOWN_DATE = "2026-12-25"
 KNOWN: dict[str, tuple[float, float, tuple[str, ...]]] = {
     "anthropic:claude-fable-5-2": (8.0, 40.0, ("fable",)),
     "anthropic:claude-opus-5-5": (4.0, 20.0, ("claude", "opus")),
@@ -35,8 +37,12 @@ KNOWN: dict[str, tuple[float, float, tuple[str, ...]]] = {
     "openai:gpt-6-luna": (0.10, 0.50, ("luna",)),
     "openai:gpt-6.2-astra": (8.0, 40.0, ("astra",)),
     "openai:gpt-6.2-sol": (2.0, 10.0, ()),
-    # Google's introductory price to 2026-12-31; $1.50 / $7.50 from 2027-01-01 (cloud.google.com Vertex AI pricing, 2026-12-02)
-    "google:gemini-3.7-flash": (0.75, 3.75, ()),
+    "google:gemini-3.7-flash": (0.75, 3.75, ()),  # Google's introductory price, through 2026-12-31: see PRICE_CHANGES
+}
+# Announced price changes: from when, then USD per million tokens (input, output), oldest first. Google names the day,
+# not the time zone, so the change counts from midnight UTC: for some hours too much rather than too little in the US.
+PRICE_CHANGES: dict[str, tuple[tuple[datetime, float, float], ...]] = {
+    "google:gemini-3.7-flash": ((datetime(2027, 1, 1, tzinfo=UTC), 1.50, 7.50),),  # cloud.google.com pricing, 2026-12-25
 }
 # The built-in default: the first of these your keys can call.
 DEFAULT_ORDER = ("anthropic:claude-sonnet-5-5", "openai:gpt-6.1-terra")
@@ -130,12 +136,14 @@ class Config:
         raise ValueError(f"unknown model {name!r}: write provider:model (for example openai:gpt-6.1-sol) "
                          f"or a short name ({known})")
 
-    def price(self, model: str) -> tuple[float, float] | None:
-        """USD per million tokens (input, output) for a model, or ``None`` when no price is known."""
+    def price(self, model: str, at: float | None = None) -> tuple[float, float] | None:
+        """USD per million tokens (input, output) for a model now, or at a time; ``None`` when no price is known."""
         if model in self.prices:
             return self.prices[model]
         known = KNOWN.get(model)
-        return (known[0], known[1]) if known else None
+        now = time.time() if at is None else at
+        changed = [(new_in, new_out) for start, new_in, new_out in PRICE_CHANGES.get(model, ()) if start.timestamp() <= now]
+        return changed[-1] if changed else (known[0], known[1]) if known else None
 
     def cost(self, model: str, input_tokens: int, output_tokens: int) -> float | None:
         """List-price cost of a call, or ``None`` when the model has no price."""

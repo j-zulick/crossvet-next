@@ -111,9 +111,9 @@ def weekly(cv: Crossvet, now: float | None = None) -> dict[str, Any]:
     strongest = next((m for m in cv.config.slot_models("strong") if callable_now(m)), "")
     spent = sum(r["cost"] or 0.0 for r in data)
     if_strongest = None
-    if strongest and cv.config.price(strongest):
-        if_strongest = sum(cv.config.cost(strongest, int(r["meta"].get("input_tokens") or 0),
-                                          int(r["meta"].get("output_tokens") or 0)) or 0.0 for r in data)
+    if strongest and cv.config.price(strongest):  # each answer at the price of its own time
+        if_strongest = sum(int(r["meta"].get("input_tokens") or 0) * p[0] + int(r["meta"].get("output_tokens") or 0) * p[1]
+                           for r in data if (p := cv.config.price(strongest, r["ts"]))) / 1_000_000
 
     def mean_score(start: float, end: float) -> float | None:
         got = [mark for _, _, mark in per_answer(cv, start, end, shadows=False).values()]
