@@ -4,6 +4,22 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-25
+
+### Fixed
+- `auto` recognizes GitHub, Slack and Google API tokens, and the phrase "attorney-client", as private. The first versions in the [earlier repository](https://github.com/j-zulick/crossvet) recognized all but the Google one; the 2.0 rewrite left them out, so such a request could go to a cloud model. **A question that only mentions attorney-client privilege is now treated as private too**, as one with "confidential" already was: it goes to your `private` slot, or is refused when you have none.
+- `auto` skips a model that could cost more than `[limits] max_usd_per_call` when another model on its list fits. Before, the request was refused although a cheaper model could answer it.
+- `auto` no longer tries to send a file or audio to a provider that Crossvet cannot send it to.
+- When a provider has already refused your account, an app's `auto` request with tools that is not streamed moves on to the next vendor instead of failing. Streamed requests, requests without tools and `crossvet chat` already did.
+
+### Added
+- `[capabilities."provider:model"]`: state what a model can take (`context`, `images`, `files`, `audio`, `tools`), and `auto` leaves it out of requests it cannot take, also when the image is in an earlier message. What you do not state changes nothing.
+- `[router] plugin`: one place where a router of your own can plug in and suggest another slot or order ([Router plug-ins](https://github.com/j-zulick/crossvet-next/blob/v1.1.0/docs/ROUTER-PLUGIN.md)). Crossvet still decides: a model you name, your caps and private requests are out of its reach, and one that fails or is slow changes nothing. Without a plug-in nothing is different, and there is no new dependency.
+
+### Unchanged
+- A model you name yourself is never switched, and the daily and per-call caps still stop a call.
+- Commands, tools, the history and lab files, routing from scores and the BlockRun ranker.
+
 ## [1.0.13] - 2026-12-25
 
 ### Fixed

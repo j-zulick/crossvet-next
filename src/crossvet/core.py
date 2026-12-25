@@ -27,14 +27,13 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
-from crossvet import providers, relay, routing
+from crossvet import limits, providers, relay, routing
 from crossvet.bench import strip_fences
 from crossvet.config import Config, load
 from crossvet.lab import Lab
-from crossvet.providers import AccountError, ProviderError, Reply, text_of
+from crossvet.providers import AccountError, Outage, ProviderError, Reply, text_of
 from crossvet.store import Store, new_thread
 
-CHARS_PER_TOKEN = 4  # a rough count, used only for the per-call cap
 SCORE_CACHE_SECONDS = 300  # how long routing reuses the leaderboard
 
 
@@ -97,7 +96,7 @@ def usd(amount: float) -> str:
 
 def estimate_tokens(text: str) -> int:
     """Rough token count for ``text``."""
-    return len(text) // CHARS_PER_TOKEN + 1
+    return limits.tokens(text)
 
 
 def problem(answer: Answer, wants_json: bool) -> str:
@@ -192,6 +191,8 @@ class Crossvet:
         self.relayer: Relayer = relayer or (lambda m, body, state: relay.send(m, body, state))
         self.relay_streamer: RelayStreamer = relay_streamer or (lambda m, body, state: relay.send_stream(m, body, state))
         self.refused: set[str] = set()  # providers that refused the account in this process
+        self.outages: dict[str, float] = {}  # provider -> when it last could not answer, until it does (for a router plug-in)
+        self._plugin: Any = None  # the router plug-in ([router] plugin), loaded on the first request auto routes
         self.rng = random.Random()  # exploration under [router] use = "scores"; tests seed it
         self.orderer: routing.Orderer | None = None  # an outside ordering source; it can only reorder the eligible ladder
         self._ranker_loaded = False  # [router] ranker is loaded on the first routed request, never for claims
@@ -221,21 +222,32 @@ class Crossvet:
                 raise BudgetExceeded(f"{model} could cost up to {usd(worst)} for this request, above the "
                                      f"{usd(cfg.max_usd_per_call)} per-call cap ([limits] max_usd_per_call)")
 
-    def _refusal(self, model: str) -> None:
-        self.refused.add(providers.split(model)[0])
+    def _failed(self, model: str, exc: ProviderError) -> None:
+        """Remember a provider that refused the account, or that could not answer now."""
+        provider = providers.split(model)[0]
+        if isinstance(exc, AccountError):
+            self.refused.add(provider)
+        elif isinstance(exc, Outage):
+            self.outages[provider] = time.monotonic()
+
+    def _answered(self, model: str, reply: Reply) -> None:
+        if reply.stop != "error":  # an answer cut off by an error is no sign that the provider is back
+            self.outages.pop(providers.split(model)[0], None)
 
     # --- choosing (only when the request asks for it) ---
 
     def decide(self, name: str | None, messages: list[dict[str, Any]], author: str = "", *,
                sent_text: str | None = None, output_tokens: int | None = None,
                sent: list[dict[str, Any]] | None = None, thread: str | None = None,
-               earlier: str = "") -> routing.Decision:
+               earlier: str = "", tools: Any = None, relayed: bool = False, preview: bool = True) -> routing.Decision:
         """Choose a model for a request that named auto, a slot or a goal (nothing is called).
 
         ``sent_text`` is what the call will actually send when that is more than the messages (tools, web sources),
         so an ordering source is checked against the same size the per-call cap will be; ``output_tokens`` is the
         output limit it will carry (a relayed request may set its own). ``sent`` is the same for the private-text check,
         which also recognizes this ``thread``'s answers to private requests; ``earlier`` says why it is private otherwise.
+        ``tools`` and ``relayed`` describe an agent's request that is passed through whole. With ``preview`` (a route that is
+        only shown) a router plug-in cannot call a model.
         """
         board, trusted = self._scores() if self.config.router_use == "scores" else (None, True)
         if not self._ranker_loaded:
@@ -245,11 +257,27 @@ class Crossvet:
 
                 self.orderer = blockrun.from_config(self.config)
         size = None if sent_text is None else estimate_tokens(sent_text)
+        cap_tokens = size if relayed else estimate_tokens(limits.joined(messages if sent is None else sent))  # as check counts it
         return routing.decide(self.config, messages, name or "auto", input_tokens=size, output_tokens=output_tokens,
                               pinned=self.lab.pinned(),
                               store=self.store, author=author, sent=sent,
                               earlier=(earlier or self.private_answer(messages, thread)) if self.config.private_auto else "",
-                              board=board, trusted=trusted, rng=self.rng, orderer=self.orderer)
+                              board=board, trusted=trusted, rng=self.rng, orderer=self.orderer, tools=tools, relayed=relayed,
+                              cap_tokens=cap_tokens, suggest=self._suggester(messages, sent, thread, earlier, preview))
+
+    def _suggester(self, messages: list[dict[str, Any]], sent: list[dict[str, Any]] | None, thread: str | None,
+                   earlier: str, preview: bool) -> Any:
+        """Return what asks the router plug-in, or ``None``: without one, and for anything private, whatever ``private_auto`` says."""
+        if not self.config.router_plugin or earlier or routing.private_in(messages if sent is None else sent) \
+                or self.private_answer(messages, thread, named=True):
+            return None
+        from crossvet import plugin
+
+        with self.lock:
+            if self._plugin is None:
+                self._plugin = plugin.Plugin(self.config, lambda limit=1000, rated=False: plugin.history(self, limit, rated))
+        text = last_user_text(messages)
+        return lambda decision, ladders: self._plugin.suggest(self, decision, ladders, text, preview)
 
     def private_answer(self, messages: list[dict[str, Any]], thread: str | None, *, slot: bool = True,
                        named: bool = False) -> str:
@@ -333,7 +361,7 @@ class Crossvet:
 
             sent = serpvet.grounded_messages(messages, grounding)
             sent_text = json.dumps(sent, default=str)
-        decision = self.decide(name, messages, sent_text=sent_text, sent=sent, thread=thread, earlier=earlier)
+        decision = self.decide(name, messages, sent_text=sent_text, sent=sent, thread=thread, earlier=earlier, preview=False)
         tries, steps = self._tries(decision), []
         for i, model in enumerate(tries):
             last = i == len(tries) - 1
@@ -394,11 +422,12 @@ class Crossvet:
                     reply = item
                 else:
                     yield item
-        except AccountError:
-            self._refusal(model)
+        except ProviderError as exc:
+            self._failed(model, exc)
             raise
         if reply is None:
             raise providers.ProviderError(f"{model} returned no answer")
+        self._answered(model, reply)
         yield self._log(model, last_user_text(messages), reply, thread, app, grounding=grounding,
                         private=self._note_private(sent, messages, model, thread) or earlier,
                         after_private=self._after_private_model(messages, thread))
@@ -444,7 +473,8 @@ class Crossvet:
         # the same size _relay_prepare checks against the per-call cap: the messages and the tools
         decision = self.decide(model_name, messages, sent_text=json.dumps(messages) + json.dumps(body.get("tools") or []),
                                output_tokens=output_limit(self.config, body),
-                               sent=self._checked(body), thread=thread)
+                               sent=self._checked(body), thread=thread, tools=body.get("tools") or body.get("functions"),
+                               relayed=True, preview=False)
         return list(self._tries(decision)), decision
 
     def _note(self, answer: Answer, decision: routing.Decision | None, name: str | None, steps: list[dict[str, Any]]) -> Answer:
@@ -463,16 +493,17 @@ class Crossvet:
         candidates, decision = self._candidates(model_name, body, thread)
         steps: list[dict[str, Any]] = []
         for i, name in enumerate(candidates):
-            model, sent, state = self._relay_prepare(name, body)
+            model = self.label(name)
             try:
+                model, sent, state = self._relay_prepare(name, body)
                 raw, reply = self.relayer(model, sent, state)
             except ProviderError as exc:
-                if isinstance(exc, AccountError):
-                    self._refusal(model)
+                self._failed(model, exc)
                 steps.append({"model": model, "outcome": f"error: {str(exc)[:200]}"})
                 if i == len(candidates) - 1:
                     raise
                 continue
+            self._answered(model, reply)
             answer = self._log(model, last_user_text(sent["messages"]), reply, thread or new_thread(), app,
                                private=self._note_private(self._checked(body), sent["messages"], model, thread),
                                after_private=self._after_private_model(sent["messages"], thread))
@@ -512,11 +543,12 @@ class Crossvet:
                     reply = item
                 else:
                     yield item
-        except AccountError:
-            self._refusal(model)
+        except ProviderError as exc:
+            self._failed(model, exc)
             raise
         if reply is None:
             raise providers.ProviderError(f"{model} returned no answer")
+        self._answered(model, reply)
         yield self._log(model, last_user_text(sent["messages"]), reply, thread or new_thread(), app,
                         private=self._note_private(self._checked(body), sent["messages"], model, thread),
                                after_private=self._after_private_model(sent["messages"], thread))

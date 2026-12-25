@@ -32,6 +32,8 @@ With SerpVet set up (`SERPVET_URL` and `SERPVET_TOKEN`, [docs/SERPVET.md](SERPVE
 
 **Settings.** Every environment variable in [`.env.example`](../.env.example) and every key in [`crossvet.example.toml`](../crossvet.example.toml), with its meaning and default.
 
+**Router plug-ins.** Version 1 of what [ROUTER-PLUGIN.md](ROUTER-PLUGIN.md) describes; keys may be added.
+
 **The log and the lab file.** A log written by any 1.x, 2.x or 3.x release opens in any later 3.x release; the lab file (decisions, ratings, notes, routes, handoffs) is kept apart from it and keyed by turn id. Turns stay append-only. A log written by a newer release is refused rather than opened.
 
 ## Not covered

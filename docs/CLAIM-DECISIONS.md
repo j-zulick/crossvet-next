@@ -22,7 +22,7 @@ crossvet claim --schema
 Run these from a clone. With an installed `crossvet` and no clone, read a packet from stdin:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/j-zulick/crossvet-next/v1.0.13/docs/examples/claim-decisions/supported-edit.json | crossvet claim - --json
+curl -fsSL https://raw.githubusercontent.com/j-zulick/crossvet-next/v1.1.0/docs/examples/claim-decisions/supported-edit.json | crossvet claim - --json
 ```
 
 The seven packets in `docs/examples/claim-decisions/` describe a fictional shop. They hold inputs only. The expected decisions are in `tests/unit/test_claims.py`.

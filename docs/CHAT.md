@@ -43,15 +43,35 @@ anthropic:claude-opus-5-5 answers. Kind of task: code (difficulty 3): it is abou
 "race condition". Slot: strong; goal: auto. If it fails, Crossvet tries openai:gpt-6.1-sol.
 ```
 
-1. **Private first.** A request that looks private (an API key, a card or ID number, "confidential", `[private]`) only goes to the `private` slot, a model on your own machine. With no private slot it is refused and sent nowhere. The whole conversation is checked, tool calls and results included, because a model is sent all of it each time: while something private is in what is sent, `auto` keeps the conversation private too. An answer to a private request, or from the `private` slot, counts as private too while it is in what is sent, even when the private text no longer is. The server recognizes a conversation by its first question, or by the `x-crossvet-thread` header. An app that sends neither, that edits the answer or stops it halfway, or that asks a question again without its answer, is judged only by what it sends. A stock reply such as "OK" is recognized only with its question. A tool call is recognized by its id, or by its name and arguments when it has none; not when the app gives it another id. Conversations that start with the same question count as one without the header, so the same short answer to a private request in one keeps the other private too. In web sources, as in an app's own instructions, only keys, card and ID numbers and `[private]` count, because "confidential" is on many public pages. Start a new conversation to leave it behind.
+1. **Private first.** A request that looks private (an API key, a GitHub, Slack or Google token, a card or ID number, "confidential", "attorney-client", `[private]`) only goes to the `private` slot, a model on your own machine. With no private slot it is refused and sent nowhere. The whole conversation is checked, tool calls and results included, because a model is sent all of it each time: while something private is in what is sent, `auto` keeps the conversation private too. An answer to a private request, or from the `private` slot, counts as private too while it is in what is sent, even when the private text no longer is. The server recognizes a conversation by its first question, or by the `x-crossvet-thread` header. An app that sends neither, that edits the answer or stops it halfway, or that asks a question again without its answer, is judged only by what it sends. A stock reply such as "OK" is recognized only with its question. A tool call is recognized by its id, or by its name and arguments when it has none; not when the app gives it another id. Conversations that start with the same question count as one without the header, so the same short answer to a private request in one keeps the other private too. In web sources, as in an app's own instructions, only keys, card and ID numbers and `[private]` count, because "confidential" and the like are on many public pages. The words count wherever you type them: "What is attorney-client privilege?" is treated as private too. Start a new conversation to leave it behind.
 2. **Inputs.** Images go to the `vision` slot; a request longer than `[router] long_chars` goes to `long`.
 3. **Kind of task.** The rules name one of: code, review, writing, summarize, extract, translate, reasoning, fresh, quick, general, with a difficulty from 1 to 3. `[routes]` maps each kind to a slot (code and reasoning to `strong`; writing and general to `balanced`; quick, summarize, extract and translate to `quick`; review to `reviewer`, which prefers another vendor than the one being reviewed). Hard tasks move up to `strong`.
 4. **Your accepted routes.** A route you accepted with `crossvet tune` puts its model first for that kind.
 5. **Goal.** `auto` keeps your slot order; `crossvet/cheapest` and `crossvet/best` sort the slot by list price; `crossvet/fastest` by the median time each model took in your own log.
+6. **What a model can take.** Before the ladder is ordered or cut, `auto` leaves out each model that cannot take the request, and the reason names it: see [What a model can take](#what-a-model-can-take).
 
 The models after the first are the ladder. After an error, an empty answer or, when JSON was asked for, invalid JSON, Crossvet tries the next one, at most `[router] max_steps` times (`escalate = false` turns this off). A JSON answer is held back until it has been checked, so you never see the one that failed. An answer that has already started streaming is never replaced. A model you named yourself is never switched.
 
 `/why` (or `crossvet why`) shows the last decision: kind, slot, reason, and each attempt with its outcome. `/retry stronger` asks the last question again one slot up (quick → balanced → strong → best). Slots: `quick`, `balanced`, `strong`, `long`, `vision`, `reviewer`, `private`. Without a settings file they are filled from the built-in table with the models your keys can call.
+
+### What a model can take
+
+`auto` leaves out a model that:
+
+- you stated cannot take what the conversation holds, in any message: images, files, audio or tools;
+- has a stated `context` smaller than the request (about 4 characters a token) plus the longest answer it may give;
+- could cost more than `[limits] max_usd_per_call`, by the same estimate that would refuse the call. A model without a price is not moved forward by this, except on your own computer (`ollama`, `local`);
+- Crossvet itself cannot send a file or audio to: Anthropic when a model is asked directly, OpenAI when an agent's request is passed through.
+
+```toml
+[capabilities."ollama:gemma3"]
+context = 8192     # tokens, question and answer together
+images = false     # also files, audio, tools
+```
+
+What you do not state is unknown, and unknown leaves nothing out; Crossvet has no built-in list of these facts. When no model is left, `auto` tries the `vision` slot (for images) and then the `long` slot, if you set them and did not name a slot or goal yourself, and otherwise refuses the request and says why for each model. A private request stays in the `private` slot or is refused. When every model is over the per-call cap, the cap refuses the call as before. A model you name yourself is always called.
+
+To add a router of your own, see [Router plug-ins](ROUTER-PLUGIN.md).
 
 ## Hermes and other OpenAI-style apps
 

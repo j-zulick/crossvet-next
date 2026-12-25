@@ -109,3 +109,13 @@ Each entry: the context, the decision, and what it costs.
 **Context.** systemd refuses a program whose path has quotes or a backslash in it, and expands `%` and `$` in the line that starts it, so the server did not start from some folders.
 **Decision.** The units run `/bin/sh -c "..."` with the paths quoted for the shell first and the whole line escaped for systemd after that. The server's line is `exec crossvet serve ...`, so the shell is replaced and systemd watches, restarts and stops Crossvet itself. `WorkingDirectory=~` names the home folder without writing its path.
 **Cost.** The unit file is harder to read than a plain command, and the tests need folders with awkward names to keep both layers of quoting right.
+
+## 22. auto checks what a model can take before it chooses, from facts you state
+**Context.** `auto` could put a model first that could not take the request (an image earlier in the chat, a file, too much text), or one the per-call cap then refused while a cheaper model in the same slot fitted.
+**Decision.** `limits.py` leaves those models out before anything orders or cuts the ladder, and the gate checks again. The facts come from `[capabilities]`; there is no built-in table, because a wrong or old fact would quietly take a good model away, and unknown leaves nothing out. The cap uses the same estimate as the check before the call. Leaving a model out never moves one of unknown cost forward.
+**Cost.** Without stated facts only the cap and Crossvet's own sending limits work. Sizes are estimates: four characters a token, and pictures are not counted.
+
+## 23. Other ways to route plug in; they are not built in
+**Context.** There are many ways to choose a model: resting a failing provider, learning from ratings, asking a small model, outside routers. Each one built in is more to read, set and test for everyone, also for the many who only name their models.
+**Decision.** Crossvet keeps its rules and offers one place to plug in ([ROUTER-PLUGIN.md](ROUTER-PLUGIN.md)): a package you install and name may suggest a slot and an order. It gets plain data and only the models Crossvet allows for the request. It is never asked about a private request or a model you named, its own model calls go through the caps and the log, it has a time limit, and any failure leaves Crossvet's own order. Installing a package without naming it changes nothing, and Crossvet gains no dependency.
+**Cost.** A plug-in is code with your rights: these checks catch mistakes, not malice. The data it gets is a promise to keep (version 1). Routing from scores and the router-core ranker came before this and stay where they are.

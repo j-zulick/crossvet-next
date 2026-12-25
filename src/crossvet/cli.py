@@ -282,7 +282,7 @@ def cmd_chat(args: argparse.Namespace) -> int:
                     else:
                         pieces.append(item)
                         print(item, end="", flush=True)
-            except routing.PrivateRequest as exc:
+            except (routing.PrivateRequest, routing.NoModelFits) as exc:
                 status.stopped(exc)
                 messages.append(previous)
                 print(f"\n{retry_model} did not answer: {exc}")
@@ -347,7 +347,7 @@ def _chat_answer(cv, model: str, messages: list, thread: str, grounding=None) ->
     except KeyboardInterrupt:
         status.report("clear")
         raise
-    except (providers.ProviderError, RuntimeError, routing.PrivateRequest) as exc:
+    except (providers.ProviderError, RuntimeError, routing.PrivateRequest, routing.NoModelFits) as exc:
         status.stopped(exc)
         messages.pop()
         print(f"\n{model} did not answer: {exc}\nPick another with /model NAME, or try again.")
@@ -431,6 +431,12 @@ def cmd_doctor(_: argparse.Namespace) -> int:
         print(f"chat history: {exc}")
     hc_path, hc_version = status.herdr()
     print(f"herdr: {hc_version or hc_path} ({hc_path})" if hc_path else "herdr: hc not found (optional)")
+    if cfg.router_plugin:
+        from crossvet import plugin
+
+        trouble = plugin.Plugin(cfg, lambda limit=0, rated=False: []).trouble()
+        problems += bool(trouble)
+        print(f"router plug-in {cfg.router_plugin}: {trouble or 'ok'}")
     from crossvet import serpvet
 
     line = serpvet.doctor_line(cfg, listen=("127.0.0.1", 8788))
@@ -484,6 +490,9 @@ def cmd_route(args: argparse.Namespace) -> int:
 
     text = " ".join(args.text) if args.text else sys.stdin.read()
     cfg = load_config()
+    if cfg.router_plugin:  # it may look at the log (past answers, providers that just failed)
+        print(_cv().decide(args.model, [{"role": "user", "content": text}]).explain())
+        return 0
     orderer = None
     if cfg.ranker != "native":  # the same opt-in ranker ask and explain_route use
         from crossvet import blockrun

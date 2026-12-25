@@ -15,15 +15,17 @@ Add Crossvet to `~/.t3/userdata/settings.json` under `mcpServers`. Once a provid
 
 To check it in T3, ask a thread to call `crossvet` `decide_claim` with the contents of `docs/examples/claim-decisions/broad-saturday-claim.json`. Expected: `"decision": "review_claim"`, `"reason": "claim_broader_than_passage"`.
 
-The MCP server's code has not changed since 1.0.0, the version checked in T3 itself, so the tools T3 calls take the same inputs in 1.0.13.
+The MCP server's code has not changed since 1.0.0, the version checked in T3 itself, so the tools T3 calls take the same inputs in 1.1.0.
 
 ## Roll back
 
-To go back to the previous release, 1.0.12, which anyone can install:
+To go back to the previous release, 1.0.13, which anyone can install:
 
 ```bash
-uv tool install --force "git+https://github.com/j-zulick/crossvet-next@v1.0.12"
+uv tool install --force "git+https://github.com/j-zulick/crossvet-next@v1.0.13"
 ```
+
+If you used settings that are new in 1.1.0 (`[capabilities]`, `[router] plugin`, `[router.options]`), take them out of `crossvet.toml` first.
 
 Then set `command` to that executable, open a new T3 thread and run the check above.
 

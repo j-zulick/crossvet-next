@@ -56,6 +56,10 @@ class AccountError(ProviderError):
     """The provider refused the account (bad key, no credit, a spending limit, billing): retrying will not help."""
 
 
+class Outage(ProviderError):
+    """The provider could not answer now (no connection, a time limit, too many requests, a server error)."""
+
+
 ACCOUNT_MARKERS = ("insufficient_quota", "exceeded your current quota", "insufficient credit", "credit balance",
                    "billing", "payment", "spending limit", "quota exceeded", "account is not active", "invalid api key",
                    "invalid_api_key", "incorrect api key", "invalid x-api-key")
@@ -67,7 +71,8 @@ def http_error(status: int, host: str, text: str) -> ProviderError:
     if status in (401, 402) or (status in (403, 429) and any(m in low for m in ACCOUNT_MARKERS)):
         return AccountError(f"HTTP {status} from {host}: the account was refused (key, credit or billing); "
                             f"fix it with the provider: {text[:300]}")
-    return ProviderError(f"HTTP {status} from {host}: {text[:300]}")
+    kind = Outage if status in (408, 429) or status >= 500 else ProviderError
+    return kind(f"HTTP {status} from {host}: {text[:300]}")
 
 
 @dataclass
@@ -122,7 +127,7 @@ def _post(url: str, headers: dict[str, str], body: dict[str, Any], transport: ht
         with _client(transport) as client:
             response = client.post(url, headers=headers, json=body)
     except httpx.HTTPError as exc:
-        raise ProviderError(f"{type(exc).__name__} calling {host}") from exc
+        raise Outage(f"{type(exc).__name__} calling {host}") from exc
     if response.status_code >= 400:
         raise http_error(response.status_code, host, response.text)
     try:
@@ -233,7 +238,7 @@ def stream(model: str, messages: list[dict[str, Any]], max_tokens: int = 4000,
         reply.stop = "error"
     except httpx.HTTPError as exc:
         if not pieces:
-            raise ProviderError(f"{type(exc).__name__} calling {host}") from exc
+            raise Outage(f"{type(exc).__name__} calling {host}") from exc
         reply.stop = "error"
     reply.text = "".join(pieces)
     reply.truncated = reply.truncated or reply.stop in ("length", "max_tokens")

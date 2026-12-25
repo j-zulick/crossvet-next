@@ -249,6 +249,16 @@ def test_crossvet_route_shows_the_same_ranked_choice_as_ask(keys, make, fake_dis
 
 
 
+def put_back(cv, decision, model):
+    """An over-cap model that gets back on the ladder is refused by the gate, also when the rules' ladder held it."""
+    decision.ladder = [model, *decision.ladder]
+    with pytest.raises(routing.GateRefused, match="did not choose"):
+        routing.gate(cv.config, decision)
+    decision.native = list(decision.ladder)
+    with pytest.raises(routing.GateRefused, match="above the"):
+        routing.gate(cv.config, decision)
+
+
 def every_slot(*models):
     return {**{k: list(models) for k in ("quick", "balanced", "strong", "long", "vision", "reviewer")},
             "private": ["ollama:gemma3"]}
@@ -262,9 +272,11 @@ def test_a_long_conversation_counts_toward_the_cap_check(keys, make, fake_dist):
     history = [{"role": "user", "content": "x" * 200_000}, {"role": "assistant", "content": "ok"},
                {"role": "user", "content": "Summarize the plan above for the team."}]
     native = make(slots=slots, limits=cap).decide("auto", history)
-    d = make(slots=slots, router={"ranker": "blockrun", "blockrun_dist": dist}, limits=cap).decide("auto", history)
+    cv = make(slots=slots, router={"ranker": "blockrun", "blockrun_dist": dist}, limits=cap)
+    d = cv.decide("auto", history)
     assert native.model == "openai:gpt-6-luna" and d.ladder == native.ladder
-    assert "anthropic:claude-opus-5-5 ahead of where the rules put it" in d.reason
+    assert "left out: anthropic:claude-opus-5-5 could cost" in d.reason  # since 1.1 it is left out before the ranker runs
+    put_back(cv, d, "anthropic:claude-opus-5-5")
     short = make(slots=slots, router={"ranker": "blockrun", "blockrun_dist": dist}, limits=cap).decide("auto", history[-1:])
     assert short.model == "anthropic:claude-opus-5-5"  # the same move is fine when the request is small
 
@@ -278,11 +290,9 @@ def test_an_over_cap_model_is_not_moved_into_a_fallback_place_either(keys, make,
     native = make(slots=slots, limits=cap).decide("auto", ask(QUICK))
     cv = make(slots=slots, router={"ranker": "blockrun", "blockrun_dist": dist}, limits=cap)
     d = cv.decide("auto", ask(QUICK))
-    assert native.ladder == ["openai:gpt-6.1-terra", "anthropic:claude-haiku-5-5", "anthropic:claude-opus-5-5"]
-    assert d.ladder == native.ladder and "claude-opus-5-5 ahead of where the rules put it" in d.reason
-    d.ladder = ["openai:gpt-6.1-terra", "anthropic:claude-opus-5-5", "anthropic:claude-haiku-5-5"]  # as if it got through
-    with pytest.raises(routing.GateRefused, match="claude-opus-5-5 ahead of where the rules put it"):
-        routing.gate(cv.config, d)
+    assert native.ladder == ["openai:gpt-6.1-terra", "anthropic:claude-haiku-5-5"]  # Opus is over the cap: left out
+    assert d.ladder == native.ladder and "left out: anthropic:claude-opus-5-5 could cost" in d.reason
+    put_back(cv, d, "anthropic:claude-opus-5-5")
 
 
 @needs_node
@@ -296,7 +306,8 @@ def test_relay_tools_count_toward_the_cap_check(keys, make, fake, fake_dist):
     _, native = make(slots=slots, limits=cap).relay("auto", body)
     _, answer = make(slots=slots, limits=cap, router={"ranker": "blockrun", "blockrun_dist": dist}).relay("auto", body)
     assert native.model == answer.model == "openai:gpt-6.1-terra"
-    assert "ahead of where the rules put it" in answer.decision["reason"]
+    assert "left out: anthropic:claude-opus-5-5 could cost" in answer.decision["reason"]
+    assert all(m != "anthropic:claude-opus-5-5" for m, *_ in fake.relayed)
 
 
 @needs_node
@@ -352,7 +363,7 @@ def test_auto_relay_prices_the_callers_output_limit(keys, make, fake, fake_dist,
     assert r1(make).decide("auto", ask(QUICK)).ladder == [CHEAP, PROMOTED]  # the rules put Luna first
     big = {"messages": ask(QUICK), field: 40_000}
     answer = relayed(r1(make, dist), "auto", big, streaming)
-    assert answer.model == CHEAP and "ahead of where the rules put it" in answer.decision["reason"]
+    assert answer.model == CHEAP and "left out: anthropic:claude-haiku-5-5 could cost" in answer.decision["reason"]
     assert [m for m, *_ in fake.relayed] == [CHEAP]  # the over-cap model was never dispatched
     assert fake.relayed[0][1][field] == 40_000 and len(LIMIT_FIELDS & set(fake.relayed[0][1])) == 1
     fake.relayed.clear()

@@ -33,6 +33,13 @@ max_request_bytes = 2000000 # the largest request `crossvet serve` accepts
 # input = 1.0
 # output = 5.0
 
+# What a model can take, when you know it: `auto` then skips it for a request it cannot take. Anything not stated is
+# unknown and changes nothing. A model you name yourself is always called.
+# The numbers here are an example: state what your vendor, or your own Ollama setup, says.
+[capabilities."ollama:gemma3"]
+context = 8192         # tokens, question and answer together
+# images = false       # also: files, audio, tools (true or false)
+
 # The slots `auto` picks from. The first model in a slot that your keys can call goes first; the rest are the
 # ladder it climbs after an error, an empty answer or invalid JSON.
 [slots]
@@ -66,7 +73,11 @@ min_scores = 20        # judged answers a model needs for a kind before scores c
 auto_tune = false      # true: `crossvet tune auto` may accept one score route per kind a week, rolled back if scores drop
 ranker = "native"      # native | blockrun: BlockRun router-core may reorder the models these rules chose (docs/BLOCKRUN.md)
 blockrun_dist = ""     # router-core dist/index.js at the pinned commit; "" = CROSSVET_BLOCKRUN_DIST
-ranker_timeout = 5.0   # seconds before Crossvet keeps its own order
+ranker_timeout = 5.0   # seconds a ranker or a plug-in has before Crossvet keeps its own order
+plugin = ""            # an installed router that may suggest a slot and an order (docs/ROUTER-PLUGIN.md); "" = none
+
+# Settings of the router plug-in, handed to it as they are.
+[router.options]
 
 # Judge a sample of answers to build a leaderboard from your own use (`crossvet score run`, `crossvet leaderboard`).
 # Off by default: the answers are sent to a second vendor. Requests that look private are never judged.

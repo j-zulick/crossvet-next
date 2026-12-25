@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from crossvet import providers
-from crossvet.providers import AccountError, ProviderError, Reply
+from crossvet.providers import AccountError, Outage, ProviderError, Reply
 
 
 def recorder(handler):
@@ -71,7 +71,8 @@ def test_a_server_that_ignores_stream_still_works(monkeypatch):
 
 @pytest.mark.parametrize(("status", "text", "kind"), [
     (401, "bad key", AccountError), (402, "pay", AccountError), (429, "You exceeded your current quota", AccountError),
-    (429, "rate limited, slow down", ProviderError), (500, "oops", ProviderError)])
+    (429, "rate limited, slow down", Outage), (500, "oops", Outage), (503, "busy", Outage),
+    (408, "timeout", Outage), (400, "bad request", ProviderError), (404, "no such model", ProviderError)])
 def test_account_refusals_are_told_apart_from_other_errors(monkeypatch, status, text, kind):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
     transport, _ = recorder(lambda r: httpx.Response(status, text=text))
@@ -115,3 +116,23 @@ def test_ollama_needs_no_key_and_local_needs_an_address(monkeypatch):
 
 def test_reply_defaults():
     assert Reply("x", "m").tool_calls == []
+
+
+@pytest.mark.parametrize("error", [httpx.ConnectError("no route"), httpx.ReadTimeout("slow")])
+def test_no_connection_and_a_time_limit_are_outages(monkeypatch, error):
+    from crossvet import relay
+
+    monkeypatch.setenv("OPENAI_API_KEY", "x")
+
+    def fail(request):
+        raise error
+
+    transport, messages = httpx.MockTransport(fail), [{"role": "user", "content": "q"}]
+    with pytest.raises(Outage):
+        providers.call("openai:gpt-6-luna", messages, 10, transport)
+    with pytest.raises(Outage):
+        list(providers.stream("openai:gpt-6-luna", messages, 10, transport))
+    with pytest.raises(Outage):
+        relay.send("openai:gpt-6-luna", {"messages": messages}, {}, transport)
+    with pytest.raises(Outage):
+        list(relay.send_stream("openai:gpt-6-luna", {"messages": messages}, {}, transport))
