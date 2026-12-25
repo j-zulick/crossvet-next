@@ -71,24 +71,7 @@ images = false     # also files, audio, tools
 
 What you do not state is unknown, and unknown leaves nothing out; Crossvet has no built-in list of these facts. When no model is left, `auto` tries the `vision` slot (for images) and then the `long` slot, and otherwise refuses the request and says why for each model. A private request stays in the `private` slot or is refused. When every model is over the per-call cap, the cap refuses the call as before. A model you name yourself is always called.
 
-### When a provider keeps failing
-
-```toml
-[router]
-cooldown_seconds = 60   # 0 (default) = off
-```
-
-After a failed connection, a time limit, too many requests (429) or a server error (5xx), `auto` puts that provider's models last for this long, so the next requests do not wait for it first. A whole answer from it ends the rest. It only changes the order, and never puts a model without a price ahead while a per-call cap is set. The state is kept in memory: a restart clears it.
-
-### A small model for unclear requests
-
-```toml
-[router]
-classify_general = true   # default false
-classify_model = "luna"   # "" = the cheapest model in the quick slot
-```
-
-When the rules find no kind of task ("general"), a small model is asked for one word from the list. Any other reply, an error or a cap leaves "general" in place. This is a paid call before the answer: it is logged as the app `classify`, counts toward your caps, and is made once per text until a restart. It gets at most the first 4,000 characters of your latest message. It is never made for a request that looks private or follows a private answer (also with `private_auto = false`), for images, files, audio or long requests, or when you name a model or a slot. `crossvet route` and `explain_route` do not make it, so they show the rules' choice.
+To add a router of your own, see [Router plug-ins](ROUTER-PLUGIN.md).
 
 ## Hermes and other OpenAI-style apps
 
@@ -198,19 +181,6 @@ Rate any answer with `/good` or `/bad [note]` in a chat, `crossvet rate good|bad
 
 `crossvet tune` shows, per kind of task, how often each model that auto chose was rated good, and proposes putting another model first for a kind when it was rated good clearly more often (at least 5 ratings each and 15 points better). A proposal changes nothing until you run `crossvet tune accept ID`; `crossvet tune rollback ID` undoes an accepted route.
 
-### A router learned from your ratings
-
-```toml
-[router]
-use = "learned"     # rules (default) | scores | learned
-```
-
-Each rated answer that `auto` chose is an example: rated good, its slot was right; rated bad, the next slot up would have been (a bad answer from `strong` teaches nothing). A word count per slot, kept in memory and built on this computer without any model, then picks quick, balanced or strong. It is used only with at least 30 examples, only while it is right about the newest fifth of them more often than the rules (it is tested on those before it learns from them), and only when it is at least 60% sure of the request; otherwise the rules decide and the reason says so. `crossvet tune` shows how it does, also while it is off. Private answers, answers logged before 1.0.7, slots, goals and models you named, and requests that needed a second model teach nothing. Private requests, images, long requests, reviews and routes you accepted are decided before it.
-
-### Compare the routers on your own questions
-
-`crossvet replay --routers [-n 200]` shows, for your past questions, how often `rules`, `scores` and `learned` would each have chosen the model that answered, how many answers you rated good they would have kept, and how many you rated bad they would have moved. No model is called and nothing is written. It goes by the text of the last question alone.
-
 ## Several vendors at once
 
 - `crossvet compare -m opus -m sol "..."` (or `compare_models`): the same question to two to six models in parallel, each answer with its cost.
@@ -265,7 +235,7 @@ Once the judge has scored enough of your answers, `auto` can route from those sc
 
 ```toml
 [router]
-use = "scores"      # rules (default) | scores | learned
+use = "scores"      # rules (default) | scores
 margin = 0.3        # score points a cheaper model may trail the best by
 min_scores = 20     # judged answers a model needs for a kind before its scores count
 explore = 0.05      # share of these requests that try the second choice, so other models keep being scored
@@ -352,7 +322,6 @@ Keys come from the environment, `./.env` or `~/.config/crossvet/.env` (the envir
 | `crossvet compare -m A -m B TEXT` | The same question to several models |
 | `crossvet challenge [--turn N] [-m MODEL]` | Another vendor's model checks an answer |
 | `crossvet replay -m MODEL [--judge J] [-n N]` | Past questions on another model, judged blind |
-| `crossvet replay --routers [-n N]` | What rules, scores and learned would each have chosen for past questions; calls nothing |
 | `crossvet bench [-m M ...] [--suite S] [--limit N] [--run-code] [--out DIR]` | The Sarasota benchmark (`--review [--set planted\|hard\|all] [--repeat N]`: the review benchmark) |
 | `crossvet score [run\|shadow\|calibrate] [--limit N] [--all]`, `crossvet leaderboard [--days N]` | Judge a sample of answers (opt-in); score per model and kind |
 | `crossvet review --task T [--staged\|--base B] [--author A] [--reviewer R] [--fix [--apply] [--rounds N]] [--json]` | Another vendor reviews a change |

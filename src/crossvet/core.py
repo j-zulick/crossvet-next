@@ -29,14 +29,12 @@ from typing import Any
 
 from crossvet import limits, providers, relay, routing
 from crossvet.bench import strip_fences
-from crossvet.classify import classifier_prompt, classify, read_kind
-from crossvet.config import SLOTS, Config, callable_now, load
+from crossvet.config import Config, load
 from crossvet.lab import Lab
 from crossvet.providers import AccountError, Outage, ProviderError, Reply, text_of
 from crossvet.store import Store, new_thread
 
 SCORE_CACHE_SECONDS = 300  # how long routing reuses the leaderboard
-KINDS_KEPT = 1000  # requests whose kind a small model named are remembered, so an agent's next step does not ask again
 
 
 class BudgetExceeded(RuntimeError):
@@ -193,10 +191,8 @@ class Crossvet:
         self.relayer: Relayer = relayer or (lambda m, body, state: relay.send(m, body, state))
         self.relay_streamer: RelayStreamer = relay_streamer or (lambda m, body, state: relay.send_stream(m, body, state))
         self.refused: set[str] = set()  # providers that refused the account in this process
-        self.resting: dict[str, float] = {}  # provider -> until when ``auto`` puts it last ([router] cooldown_seconds)
-        self.clock: Callable[[], float] = time.monotonic  # tests set it
-        self._kinds: dict[str, str] = {}  # a request's fingerprint -> the kind a small model named ("" when it named none)
-        self._learned: tuple[tuple[int, int], Any] | None = None  # the learned router, and the ratings it was built from
+        self.outages: dict[str, float] = {}  # provider -> when it last could not answer, until it does (for a router plug-in)
+        self._plugin: Any = None  # the router plug-in ([router] plugin), loaded on the first request auto routes
         self.rng = random.Random()  # exploration under [router] use = "scores"; tests seed it
         self.orderer: routing.Orderer | None = None  # an outside ordering source; it can only reorder the eligible ladder
         self._ranker_loaded = False  # [router] ranker is loaded on the first routed request, never for claims
@@ -231,27 +227,27 @@ class Crossvet:
         provider = providers.split(model)[0]
         if isinstance(exc, AccountError):
             self.refused.add(provider)
-        elif isinstance(exc, Outage) and self.config.cooldown_seconds > 0:
-            self.resting[provider] = self.clock() + self.config.cooldown_seconds
+        elif isinstance(exc, Outage):
+            self.outages[provider] = time.monotonic()
 
     def _answered(self, model: str, reply: Reply) -> None:
         if reply.stop != "error":  # an answer cut off by an error is no sign that the provider is back
-            self.resting.pop(providers.split(model)[0], None)
+            self.outages.pop(providers.split(model)[0], None)
 
     # --- choosing (only when the request asks for it) ---
 
     def decide(self, name: str | None, messages: list[dict[str, Any]], author: str = "", *,
                sent_text: str | None = None, output_tokens: int | None = None,
                sent: list[dict[str, Any]] | None = None, thread: str | None = None,
-               earlier: str = "", kind: str = "", tools: Any = None, relayed: bool = False) -> routing.Decision:
+               earlier: str = "", tools: Any = None, relayed: bool = False, preview: bool = True) -> routing.Decision:
         """Choose a model for a request that named auto, a slot or a goal (nothing is called).
 
         ``sent_text`` is what the call will actually send when that is more than the messages (tools, web sources),
         so an ordering source is checked against the same size the per-call cap will be; ``output_tokens`` is the
         output limit it will carry (a relayed request may set its own). ``sent`` is the same for the private-text check,
         which also recognizes this ``thread``'s answers to private requests; ``earlier`` says why it is private otherwise.
-        ``kind`` is what a small model called the request (:meth:`_named_kind`); ``tools`` and ``relayed`` describe an
-        agent's request that is passed through whole.
+        ``tools`` and ``relayed`` describe an agent's request that is passed through whole. With ``preview`` (a route that is
+        only shown) a router plug-in cannot call a model.
         """
         board, trusted = self._scores() if self.config.router_use == "scores" else (None, True)
         if not self._ranker_loaded:
@@ -262,57 +258,26 @@ class Crossvet:
                 self.orderer = blockrun.from_config(self.config)
         size = None if sent_text is None else estimate_tokens(sent_text)
         cap_tokens = size if relayed else estimate_tokens(limits.joined(messages if sent is None else sent))  # as check counts it
-        now = self.clock()
         return routing.decide(self.config, messages, name or "auto", input_tokens=size, output_tokens=output_tokens,
                               pinned=self.lab.pinned(),
                               store=self.store, author=author, sent=sent,
                               earlier=(earlier or self.private_answer(messages, thread)) if self.config.private_auto else "",
-                              board=board, trusted=trusted, rng=self.rng, orderer=self.orderer, kind=kind,
-                              learned=self.learned() if self.config.router_use == "learned" else None,
-                              resting=[p for p, until in list(self.resting.items()) if until > now],
-                              tools=tools, relayed=relayed, cap_tokens=cap_tokens)
+                              board=board, trusted=trusted, rng=self.rng, orderer=self.orderer, tools=tools, relayed=relayed,
+                              cap_tokens=cap_tokens, suggest=self._suggester(messages, sent, thread, earlier, preview))
 
-    def learned(self) -> Any:
-        """Return the router learned from your ratings (learned.py), rebuilt when a rating was added."""
-        from crossvet import learned
-
-        row = self.lab.db.execute("SELECT COUNT(*) n, COALESCE(MAX(id), 0) last FROM ratings").fetchone()
-        version = (row["n"], row["last"])
-        if self._learned is None or self._learned[0] != version:
-            self._learned = (version, learned.learn(self.config, learned.examples(self)))
-        return self._learned[1]
-
-    def _named_kind(self, name: str | None, messages: list[dict[str, Any]], sent: list[dict[str, Any]], thread: str | None,
-                    earlier: str = "") -> str:
-        """Ask a small model for the kind of a request the rules call "general" ([router] classify_general; "" otherwise).
-
-        Nothing is asked when anything that would be sent looks private or follows a private answer, whatever
-        ``private_auto`` says. A failed call, a spending cap or any other answer leaves the rules' "general" in place.
-        """
-        cfg, text = self.config, last_user_text(messages)
-        forced = (name or "").strip().lower().partition("/")[2]
-        if not cfg.classify_general or forced in SLOTS or not text.strip() or len(text) > cfg.long_chars \
-                or classify(text).kind != "general":
-            return ""
-        needs = limits.read(cfg, messages)
-        if needs.images or needs.files or needs.audio or earlier or routing.private_in(sent) \
+    def _suggester(self, messages: list[dict[str, Any]], sent: list[dict[str, Any]] | None, thread: str | None,
+                   earlier: str, preview: bool) -> Any:
+        """Return what asks the router plug-in, or ``None``: without one, and for anything private, whatever ``private_auto`` says."""
+        if not self.config.router_plugin or earlier or routing.private_in(messages if sent is None else sent) \
                 or self.private_answer(messages, thread, named=True):
-            return ""
-        key = hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()
-        if key not in self._kinds:
-            quick = [m for m in cfg.slot_models("quick") if callable_now(m)]
-            model = cfg.classify_model or next(iter(routing.order(cfg, quick, "cheapest")), "")
-            if not model:
-                return ""
-            kind = ""
-            try:
-                kind = read_kind(self.ask(model, classifier_prompt(text), app="classify").text) or ""
-            except (RuntimeError, ValueError):  # a provider error or a cap: the request itself is still answered
-                pass
-            while len(self._kinds) >= KINDS_KEPT:
-                self._kinds.pop(next(iter(self._kinds)), None)
-            self._kinds[key] = kind
-        return self._kinds[key]
+            return None
+        from crossvet import plugin
+
+        with self.lock:
+            if self._plugin is None:
+                self._plugin = plugin.Plugin(self.config, lambda limit=1000: plugin.history(self, limit))
+        text = last_user_text(messages)
+        return lambda decision, ladders: self._plugin.suggest(self, decision, ladders, text, preview)
 
     def private_answer(self, messages: list[dict[str, Any]], thread: str | None, *, slot: bool = True,
                        named: bool = False) -> str:
@@ -396,8 +361,7 @@ class Crossvet:
 
             sent = serpvet.grounded_messages(messages, grounding)
             sent_text = json.dumps(sent, default=str)
-        kind = self._named_kind(name, messages, messages if sent is None else sent, thread, earlier)
-        decision = self.decide(name, messages, sent_text=sent_text, sent=sent, thread=thread, earlier=earlier, kind=kind)
+        decision = self.decide(name, messages, sent_text=sent_text, sent=sent, thread=thread, earlier=earlier, preview=False)
         tries, steps = self._tries(decision), []
         for i, model in enumerate(tries):
             last = i == len(tries) - 1
@@ -510,7 +474,7 @@ class Crossvet:
         decision = self.decide(model_name, messages, sent_text=json.dumps(messages) + json.dumps(body.get("tools") or []),
                                output_tokens=output_limit(self.config, body),
                                sent=self._checked(body), thread=thread, tools=body.get("tools") or body.get("functions"),
-                               relayed=True, kind=self._named_kind(model_name, messages, self._checked(body), thread))
+                               relayed=True, preview=False)
         return list(self._tries(decision)), decision
 
     def _note(self, answer: Answer, decision: routing.Decision | None, name: str | None, steps: list[dict[str, Any]]) -> Answer:

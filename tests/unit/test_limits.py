@@ -240,82 +240,11 @@ def test_the_server_says_which_model_cannot_take_it(make):
 
 @pytest.mark.parametrize(("facts", "says"), [
     ({LUNA: {"video": True}}, "may only hold"), ({LUNA: {"images": "no"}}, "images must be true or false"),
-    ({LUNA: {"context": 0}}, "context must be"), ({LUNA: {"context": True}}, "context must be"), ({LUNA: 5}, "may only hold"),
+    ({LUNA: {"context": 0}}, "context must be"), ({LUNA: {"context": True}}, "context must be"), ({LUNA: 5}, "may only hold"), (3, r"\[capabilities\] in"), ([1], r"\[capabilities\] in"),
     ({"luna": {"images": False}}, 'capabilities."luna"'), ({"acme:x": {"images": False}}, 'capabilities."acme:x"')])
 def test_bad_capabilities_are_refused(facts, says):
     with pytest.raises(ValueError, match=re.escape(says) if "(" in says else says):
         parse({"capabilities": facts})
-
-
-# --- resting a provider that just failed ---
-
-def outage():
-    from crossvet.providers import Outage
-
-    return Outage("HTTP 503 from api: busy")
-
-
-@WAYS
-def test_a_failing_provider_goes_last_for_a_while(make, fake, how):
-    cv = make(slots=SLOTS, router={"cooldown_seconds": 60})
-    now = [1000.0]
-    cv.clock = lambda: now[0]
-    fake.on(SONNET, outage(), "fine")
-    assert through(cv, how, "auto", ask(WRITE)).model == TERRA
-    resting = cv.decide("auto", ask(WRITE))
-    assert resting.ladder == [TERRA, SOL, SONNET]
-    assert "anthropic failed a moment ago" in resting.reason
-    now[0] += 61
-    assert cv.decide("auto", ask(WRITE)).model == SONNET
-    now[0] -= 61
-    assert through(cv, how, "sonnet", ask(WRITE)).model == SONNET  # a model you name is still called
-    assert cv.decide("auto", ask(WRITE)).model == SONNET           # and its answer ends the rest
-
-
-def test_resting_is_off_by_default(make, fake):
-    cv = make(slots=SLOTS)
-    fake.on(SONNET, outage())
-    cv.ask("auto", ask(WRITE))
-    assert cv.resting == {} and cv.decide("auto", ask(WRITE)).model == SONNET
-
-
-def test_what_does_not_start_or_end_a_rest(make, fake):
-    from crossvet.providers import AccountError, ProviderError, Reply
-
-    cv = make(slots=SLOTS, router={"cooldown_seconds": 60})
-    fake.on(SONNET, ProviderError("HTTP 400 from api: bad request"), AccountError("HTTP 429 from api: insufficient_quota"))
-    cv.ask("auto", ask(WRITE))
-    assert cv.resting == {}
-    cv.ask("auto", ask(WRITE))
-    assert cv.resting == {} and cv.refused == {"anthropic"}
-    cv = make(slots=SLOTS, router={"cooldown_seconds": 60})
-    fake.script[SONNET] = [outage(), Reply(text="half an ans", model=SONNET, stop="error")]
-    cv.ask("auto", ask(WRITE))
-    cv.ask("sonnet", ask(WRITE))
-    assert "anthropic" in cv.resting
-
-
-def test_resting_only_reorders(make):
-    cv = make(slots={"balanced": [SONNET], "strong": [OPUS], "private": [GEMMA]}, router={"cooldown_seconds": 60})
-    cv.resting = {"anthropic": cv.clock() + 60, "ollama": cv.clock() + 60}
-    assert cv.decide("auto", ask(WRITE)).ladder == [SONNET, OPUS]
-    assert cv.decide("auto", ask("[private] hi")).ladder == [GEMMA]
-
-
-def test_an_orderer_cannot_put_a_resting_provider_first(make):
-    cv = make(slots={"strong": [LUNA, OPUS]}, router={"cooldown_seconds": 60})
-    cv.orderer = lambda ladder, task: ladder[::-1]
-    assert cv.decide("crossvet/strong", ask(WRITE)).ladder == [OPUS, LUNA]
-    cv.resting = {"anthropic": cv.clock() + 60}
-    assert cv.decide("crossvet/strong", ask(WRITE)).ladder == [LUNA, OPUS]
-
-
-def test_resting_never_moves_a_model_of_unknown_cost_forward(make):
-    cv = make(slots={"strong": [LUNA, UNPRICED, HAIKU]}, router={"cooldown_seconds": 60}, limits={"max_usd_per_call": 0.5})
-    cv.resting = {"openai": cv.clock() + 60}
-    assert cv.decide("crossvet/strong", ask(WRITE)).ladder == [LUNA, UNPRICED, HAIKU]
-    cv.orderer = lambda ladder, task: [UNPRICED, HAIKU, LUNA]
-    assert cv.decide("crossvet/strong", ask(WRITE)).ladder[0] == LUNA  # refused as a move, never GateRefused
 
 
 # --- private patterns ---
@@ -345,3 +274,41 @@ def test_attorney_client_is_a_private_phrase_like_confidential():
                                   "rename ghost_writer_name to github_path_name", "gho_st", "AIza is a prefix"])
 def test_ordinary_text_about_tokens_is_not_private(text):
     assert not routing.private_in(ask(text))
+
+
+@pytest.mark.parametrize("name", ["file", "input_audio"])
+def test_embedded_file_data_that_happens_to_spell_a_key_start_is_not_private(make, name):
+    for spelled in ("AI" + "za", "aI" + "zA"):
+        data = "AAAA" * 20 + "/" + spelled + "b" * 35 + "AAAA" * 20
+        part = {"type": name, name: {"file_data": "data:application/pdf;base64," + data, "data": data}}
+        assert not routing.private_in(ask("What does it say?", part))
+
+
+def test_a_google_key_is_found_where_keys_are_written():
+    key = fake_tokens()["google"]
+    for text in (f"use {key}.", f"https://maps.example.com/api?key={key}&x=1", f'{{"key":"{key}"}}', f"KEY={key}\n"):
+        assert routing.private_in(ask(text)), text
+
+
+# --- odd messages that worked in 1.0.13 ---
+
+def odd():
+    circle: dict = {"id": "c1"}
+    circle["self"] = circle
+    said = {"role": "assistant", "content": "hello"}
+    return {"circular tool call": [{**said, "tool_calls": [circle]}], "odd keys": [{**said, "tool_calls": [{(1, 2): 3}]}],
+            "circular function call": [{**said, "function_call": circle}], "list type": ask("x", {"type": ["x"]}),
+            "null fields": [{"role": "assistant", "content": None, "tool_calls": None}], "string calls": [{**said, "tool_calls": "x"}],
+            "part that is no dict": [{"role": "user", "content": ["x", None, 3]}]}
+
+
+@pytest.mark.parametrize("name", list(odd()))
+def test_odd_messages_are_still_routed(make, name):
+    messages = [*odd()[name], *ask(WRITE)]
+    assert make(slots=SLOTS).decide("auto", messages).model == SONNET
+
+
+def test_odd_tools_are_still_routed(make):
+    circle: dict = {"type": "function"}
+    circle["self"] = circle
+    assert make(slots=SLOTS).decide("auto", ask(WRITE), tools=[circle], relayed=True, sent_text="x").model == SONNET

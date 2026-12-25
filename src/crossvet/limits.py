@@ -46,6 +46,14 @@ def tokens(text: str) -> int:
     return len(text) // 4 + 1
 
 
+def _written(value: Any) -> str:
+    """Return ``value`` as JSON, or as Python prints it when a caller built something JSON cannot hold (a circle)."""
+    try:
+        return json.dumps(value, default=str)
+    except (TypeError, ValueError, RecursionError):
+        return repr(value)
+
+
 def joined(messages: list[dict[str, Any]]) -> str:
     """Return the text of the messages as ``Crossvet.check`` counts it for a model that is asked directly."""
     return "".join(text_of(m.get("content")) for m in messages)
@@ -54,12 +62,12 @@ def joined(messages: list[dict[str, Any]]) -> str:
 def read(cfg: Config, messages: list[dict[str, Any]], *, tools: Any = None, relayed: bool = False,
          cap_tokens: int | None = None, output_tokens: int | None = None) -> Needs:
     """Read what the whole conversation needs: any message can carry an image, and a model is sent all of them."""
-    kinds = {p.get("type") for m in messages if isinstance(m.get("content"), list) for p in m["content"] if isinstance(p, dict)}
+    kinds = {str(p.get("type")) for m in messages if isinstance(m.get("content"), list) for p in m["content"] if isinstance(p, dict)}
     calls = [m.get("tool_calls") or m.get("function_call") for m in messages if m.get("tool_calls") or m.get("function_call")]
     text = joined(messages)
     return Needs(images=bool(kinds.intersection(IMAGES)), files=bool(kinds.intersection(FILES)), audio=bool(kinds.intersection(AUDIO)),
                  tools=bool(tools or calls or any(m.get("role") in ("tool", "function") for m in messages)), relayed=relayed,
-                 text_tokens=tokens(text + "".join(json.dumps(part, default=str) for part in (calls, tools) if part)),
+                 text_tokens=tokens(text + "".join(_written(part) for part in (calls, tools) if part)),
                  cap_tokens=tokens(text) if cap_tokens is None else cap_tokens,
                  output_tokens=output_tokens or cfg.max_output_tokens)
 

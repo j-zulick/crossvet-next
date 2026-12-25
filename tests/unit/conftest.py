@@ -87,7 +87,7 @@ class FakeModels:
             yield {"delta": {"content": reply.text}}
         for i, call in enumerate(reply.tool_calls):
             yield {"delta": {"tool_calls": [{"index": i, **call}]}}
-        reply.stop = "tool_calls" if reply.tool_calls else "stop"
+        reply.stop = "error" if reply.stop == "error" else "tool_calls" if reply.tool_calls else "stop"
         yield {"delta": {}, "finish_reason": reply.stop}
         yield reply
 

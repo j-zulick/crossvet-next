@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import random
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from crossvet import providers
@@ -150,9 +150,9 @@ JUDGE_SYSTEM = (
 def past_questions(cv: Crossvet, limit: int, app: str = "") -> list[dict[str, Any]]:
     """Return recent (question, answer, model) pairs from the log, newest first."""
     rows = cv.store.db.execute(
-        "SELECT q.content question, a.content answer, a.model model, a.id turn, a.meta meta FROM turns a JOIN turns q "
+        "SELECT q.content question, a.content answer, a.model model, a.id turn FROM turns a JOIN turns q "
         "ON q.thread = a.thread AND q.id = a.id - 1 AND q.role = 'user' WHERE a.role = 'assistant' AND a.model != '' "
-        "AND a.content != '' AND a.author NOT IN ('bench', 'compare', 'challenge', 'replay', 'judge', 'review', 'shadow', 'citation-check', 'research', 'classify') "
+        "AND a.content != '' AND a.author NOT IN ('bench', 'compare', 'challenge', 'replay', 'judge', 'review', 'shadow', 'citation-check', 'research', 'router') "
         + ("AND a.author = ? " if app else "") + "ORDER BY a.id DESC LIMIT ?", ((app, limit) if app else (limit,))).fetchall()
     return [dict(r) for r in rows]
 
@@ -196,61 +196,3 @@ def replay(cv: Crossvet, candidate: str, judge_model: str = "", limit: int = 10,
     return {"candidate": candidate, "questions": len(rows), "judged": len(counted), "candidate_wins": wins,
             "ties": sum(r["verdict"] == "tie" for r in counted), "logged_wins": sum(r["verdict"] == "logged" for r in counted),
             "cost": round(cost, 6), "rows": results}
-
-
-# --- the routers on your own history, without a call ---
-
-ROUTERS = ("rules", "scores", "learned")
-
-
-def compare_routers(cv: Crossvet, limit: int = 200) -> dict[str, Any]:
-    """Return what each way of routing would choose for past questions: nothing is called and nothing is written."""
-    from crossvet import score
-    from crossvet.routing import decide, private_in
-
-    ratings = {r["turn_id"]: r["rating"] for r in cv.lab.ratings()}
-    past, private = [], 0
-    for row in past_questions(cv, limit):
-        meta = json.loads(row["meta"] or "{}")
-        if meta.get("private", "not known") or meta.get("after_private") or meta.get("stayed_private") \
-                or private_in([{"role": "user", "content": row["question"]}]):
-            private += 1
-        else:
-            past.append(row)
-    learned, board, trusted = cv.learned(), score.leaderboard(cv, 30), score.calibration(cv)["trusted"]
-    rows = []
-    for use in ROUTERS:
-        cfg = replace(cv.config, router_use=use, explore=0.0)  # a copy, and no exploring, so a second run says the same
-        cell = {"router": use, "same": 0, "good": 0, "good_kept": 0, "bad": 0, "bad_moved": 0, "none": 0}
-        for row in past:
-            try:
-                model = decide(cfg, [{"role": "user", "content": row["question"]}], pinned=cv.lab.pinned(), store=cv.store,
-                               board=board, trusted=trusted, learned=learned).model
-            except (ValueError, RuntimeError):
-                model = ""
-                cell["none"] += 1
-            same, rating = model == row["model"], ratings.get(row["turn"], 0)
-            cell["same"] += same
-            cell["good"] += rating > 0
-            cell["good_kept"] += rating > 0 and same
-            cell["bad"] += rating < 0
-            cell["bad_moved"] += rating < 0 and bool(model) and not same
-        rows.append(cell)
-    return {"questions": len(past), "private": private, "routers": rows, "learned": learned.why(), "learned_usable": learned.usable}
-
-
-def routers_text(result: dict[str, Any]) -> str:
-    """Return :func:`compare_routers` as plain text."""
-    left_out = f" ({result['private']} left out: private, or logged before Crossvet 1.0.7)" if result["private"] else ""
-    if not result["questions"]:
-        return f"No past questions to compare yet{left_out}."
-    lines = [f"What each router would choose for your last {result['questions']} questions{left_out}. No model was called.", "",
-             f"{'router':<9} {'same model':>12} {'good kept':>12} {'bad moved':>12}"]
-    for r in result["routers"]:
-        cells = (f"{r['same']}/{result['questions']}", f"{r['good_kept']}/{r['good']}", f"{r['bad_moved']}/{r['bad']}")
-        lines.append(f"{r['router']:<9} " + " ".join(f"{c:>12}" for c in cells) + (f"  ({r['none']} with no model)" if r["none"] else ""))
-    lines += ["", "good kept: answers you rated good that would come from the same model. bad moved: answers you rated bad that would not.",
-              "Judged on the text of the last question alone: images, tools and earlier messages are not in the log.",
-              f"learned: {result['learned']}." + (" Its row includes answers it learned from, so trust these figures, not the row."
-                                                if result["learned_usable"] else " So its row is the rules' row.")]
-    return "\n".join(lines)

@@ -75,7 +75,7 @@ DEFAULT_SLOTS = {
     "reviewer": ("openai:gpt-6.1-sol", "anthropic:claude-opus-5-5"),
 }
 ROUTER_KEYS = {"goal", "escalate", "max_steps", "private_auto", "long_chars", "use", "margin", "explore", "min_scores", "auto_tune",
-               "ranker", "blockrun_dist", "ranker_timeout", "cooldown_seconds", "classify_general", "classify_model"}
+               "ranker", "blockrun_dist", "ranker_timeout", "plugin", "options"}
 SCORE_KEYS = {"enabled", "sample", "judge", "max_usd_per_day", "apps", "shadow", "shadow_sample", "shadow_model"}
 HANDOFF_KEYS = {"runner", "timeout_seconds"}
 HANDOFF_RUNNERS = ("builtin", "herdr")
@@ -112,10 +112,9 @@ class Config:
     max_steps: int = 2                 # [router] max_steps: extra models tried after the first
     private_auto: bool = True          # [router] private_auto: requests that look private only go to the private slot
     long_chars: int = 60_000           # [router] long_chars: a request this long goes to the long slot
-    router_use: str = "rules"          # [router] use: rules | scores (cheapest within margin of the best score) | learned
-    cooldown_seconds: float = 0.0      # [router] cooldown_seconds: a provider that just failed goes last this long; 0 = off
-    classify_general: bool = False     # [router] classify_general: a small model names requests the rules cannot
-    classify_model: str = ""           # [router] classify_model: "" = the cheapest callable model in the quick slot
+    router_use: str = "rules"          # [router] use: rules | scores (the cheapest model within margin of the best score)
+    router_plugin: str = ""            # [router] plugin: an installed router that may suggest a slot and an order; "" = none
+    router_options: dict[str, object] = field(default_factory=dict)  # [router.options]: handed to the plug-in as it is
     capabilities: dict[str, dict[str, bool | int]] = field(default_factory=dict)  # [capabilities]: what a model can take
     margin: float = 0.3                # [router] margin: score points (1-5 scale) a cheaper model may trail the best by
     explore: float = 0.05              # [router] explore: share of score-routed requests that try the second choice
@@ -123,7 +122,7 @@ class Config:
     auto_tune: bool = False            # [router] auto_tune: `crossvet tune auto` may accept one score route per kind a week
     ranker: str = "native"             # [router] ranker: native (Crossvet's rules) | blockrun (router-core may reorder; opt-in)
     blockrun_dist: str = ""            # [router] blockrun_dist: router-core dist/index.js; "" = CROSSVET_BLOCKRUN_DIST
-    ranker_timeout: float = 5.0        # [router] ranker_timeout: seconds before Crossvet keeps its own order
+    ranker_timeout: float = 5.0        # [router] ranker_timeout: seconds a ranker or plug-in has before Crossvet keeps its own order
     score_enabled: bool = False        # [score] enabled: judge a sample of answers (they go to a second vendor)
     score_sample: float = 0.1          # [score] sample: share of answers judged
     score_judge: str = ""              # [score] judge: "" = the strongest model from another vendor than the answer's
@@ -241,6 +240,8 @@ def _number(value: object, name: str, source: str) -> float:
 
 def _capabilities(data: dict, source: str) -> dict[str, dict[str, bool | int]]:
     """Read ``[capabilities."provider:model"]``: what you state a model can take."""
+    if not isinstance(data, dict):
+        raise ValueError(f'[capabilities] in {source} must hold one table per model: [capabilities."provider:model"]')
     out: dict[str, dict[str, bool | int]] = {}
     for model, facts in data.items():
         where = f'[capabilities."{model}"] in {source}'
@@ -293,14 +294,20 @@ def parse(data: dict, source: str = "settings") -> Config:
     router = data.get("router") or {}
     if set(router) - ROUTER_KEYS:
         raise ValueError(f"unknown [router] setting(s) in {source}: {', '.join(sorted(set(router) - ROUTER_KEYS))}")
-    if router.get("use", "rules") not in ("rules", "scores", "learned"):
-        raise ValueError(f"[router] use in {source} must be rules, scores or learned")
+    if router.get("use", "rules") not in ("rules", "scores"):
+        raise ValueError(f"[router] use in {source} must be rules or scores")
     if not 0 <= float(router.get("explore", 0.05)) <= 0.5:
         raise ValueError(f"[router] explore in {source} must be between 0 and 0.5")
     if router.get("goal", "auto") not in GOALS:
         raise ValueError(f"[router] goal in {source} must be one of {', '.join(GOALS)}")
     if router.get("ranker", "native") not in ("native", "blockrun"):
         raise ValueError(f"[router] ranker in {source} must be native or blockrun")
+    if not isinstance(router.get("plugin", ""), str):
+        raise ValueError(f"[router] plugin in {source} must be the name of an installed router plug-in, or \"\"")
+    if not isinstance(router.get("options", {}), dict):
+        raise ValueError(f"[router.options] in {source} must be a table")
+    if router.get("plugin", "").strip() and router.get("ranker", "native") != "native":
+        raise ValueError(f"[router] plugin and ranker = \"blockrun\" in {source} exclude each other: use one of them")
     score = data.get("score") or {}
     if set(score) - SCORE_KEYS:
         raise ValueError(f"unknown [score] setting(s) in {source}: {', '.join(sorted(set(score) - SCORE_KEYS))}")
@@ -321,8 +328,7 @@ def parse(data: dict, source: str = "settings") -> Config:
                  margin=_number(router.get("margin", 0.3), "[router] margin", source),
                  explore=float(router.get("explore", 0.05)),
                  min_scores=int(_number(router.get("min_scores", 20), "[router] min_scores", source)) or 20,
-                 cooldown_seconds=_number(router.get("cooldown_seconds", 0), "[router] cooldown_seconds", source),
-                 classify_general=bool(router.get("classify_general", False)),
+                 router_plugin=router.get("plugin", "").strip(), router_options=dict(router.get("options", {})),
                  auto_tune=bool(router.get("auto_tune", False)),
                  ranker=str(router.get("ranker", "native")), blockrun_dist=str(router.get("blockrun_dist", "")),
                  ranker_timeout=_number(router.get("ranker_timeout", 5.0), "[router] ranker_timeout", source) or 5.0,
@@ -367,12 +373,7 @@ def parse(data: dict, source: str = "settings") -> Config:
         if not 1 <= n <= 10:
             raise ValueError(f"[serpvet] max_results in {source} must be 1 to 10, not {n}")
         cfg.serpvet_max_results = n
-    cfg.capabilities = _capabilities(data.get("capabilities") or {}, source)
-    if router.get("classify_model"):
-        try:
-            cfg.classify_model = cfg.resolve(str(router["classify_model"]))
-        except (ValueError, providers.ProviderError) as exc:
-            raise ValueError(f"[router] classify_model in {source} must name one model: {exc}") from exc
+    cfg.capabilities = _capabilities(data.get("capabilities", {}), source)
     if cfg.default_model:
         cfg.resolve(cfg.default_model)  # raises when it points nowhere
     return cfg

@@ -5,8 +5,8 @@ quick, general), a difficulty from 1 to 3, and the reason in plain words, so eve
 decision can be shown to the user. The rules are deliberately simple and err upward: when a
 request is unclear it is "general" at difficulty 2, never "quick".
 
-Optionally (``[router] classify_general``, off by default) a small model is asked to name the
-kind of a request the rules call "general". ``classifier_prompt`` builds the question and
+A router plug-in (docs/ROUTER-PLUGIN.md) may ask a small model to name the kind of a request the
+rules call "general". ``classifier_prompt`` builds the question and
 ``read_kind`` reads the answer in code: only one of the listed kinds counts, so an answer that
 says anything else, or a request that tries to steer it, leaves the rules' "general" in place.
 """

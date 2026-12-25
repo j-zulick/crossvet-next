@@ -431,6 +431,12 @@ def cmd_doctor(_: argparse.Namespace) -> int:
         print(f"chat history: {exc}")
     hc_path, hc_version = status.herdr()
     print(f"herdr: {hc_version or hc_path} ({hc_path})" if hc_path else "herdr: hc not found (optional)")
+    if cfg.router_plugin:
+        from crossvet import plugin
+
+        trouble = plugin.Plugin(cfg, lambda limit=0: []).trouble()
+        problems += bool(trouble)
+        print(f"router plug-in {cfg.router_plugin}: {trouble or 'ok'}")
     from crossvet import serpvet
 
     line = serpvet.doctor_line(cfg, listen=("127.0.0.1", 8788))
@@ -484,7 +490,7 @@ def cmd_route(args: argparse.Namespace) -> int:
 
     text = " ".join(args.text) if args.text else sys.stdin.read()
     cfg = load_config()
-    if cfg.router_use == "learned":  # it is built from the ratings in the log
+    if cfg.router_plugin:  # it may look at the log (past answers, providers that just failed)
         print(_cv().decide(args.model, [{"role": "user", "content": text}]).explain())
         return 0
     orderer = None
@@ -718,17 +724,10 @@ def cmd_tune(args: argparse.Namespace) -> int:
 
 
 def cmd_replay(args: argparse.Namespace) -> int:
-    """Re-ask past questions on another model; a blind judge compares. Or compare the routers, without any call."""
+    """Re-ask past questions on another model; a blind judge compares."""
     from crossvet import multi
 
-    if args.routers:
-        print(multi.routers_text(multi.compare_routers(_cv(), limit=args.n or 200)))
-        return 0
-    if not args.model:
-        print("`crossvet replay` needs -m MODEL to ask your past questions again, or --routers to compare the ways "
-              "auto can choose (no model is called)", file=sys.stderr)
-        return 2
-    result = multi.replay(_cv(), args.model, args.judge or "", limit=args.n or 10)
+    result = multi.replay(_cv(), args.model, args.judge or "", limit=args.n)
     print(f"{result['candidate']}: {result['candidate_wins']} wins, {result['ties']} ties, {result['logged_wins']} losses "
           f"on {result['judged']} judged of {result['questions']} past questions (${result['cost']:.4f})")
     for row in result["rows"]:
@@ -966,11 +965,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("action", nargs="?", default="show", choices=("show", "accept", "reject", "rollback", "scores", "auto"))
     p.add_argument("id", nargs="?", type=int, default=0)
     p.set_defaults(func=cmd_tune)
-    p = sub.add_parser("replay", help="past questions on another model, judged blind; or --routers, free")
-    p.add_argument("-m", "--model", default="")
-    p.add_argument("--routers", action="store_true", help="what rules, scores and learned would each have chosen; no model is called")
+    p = sub.add_parser("replay", help="past questions on another model, judged blind")
+    p.add_argument("-m", "--model", required=True)
     p.add_argument("--judge", default="", help="default: the strongest model from another vendor")
-    p.add_argument("-n", type=int, default=0, help="how many past questions (default 10; 200 with --routers)")
+    p.add_argument("-n", type=int, default=10)
     p.set_defaults(func=cmd_replay)
     p = sub.add_parser("handoff", help="a task to Claude Code or Codex (or: handoff status ID, handoff result ID, handoff stop ID)")
     p.add_argument("agent", choices=("claude-code", "codex", "status", "result", "stop"))

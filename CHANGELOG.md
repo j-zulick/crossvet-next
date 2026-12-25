@@ -13,14 +13,11 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ### Added
 - `[capabilities."provider:model"]`: state what a model can take (`context`, `images`, `files`, `audio`, `tools`), and `auto` leaves it out of requests it cannot take, also when the image is in an earlier message. What you do not state changes nothing.
-- `[router] cooldown_seconds`: a provider that just failed goes last for that long. Off by default.
-- `[router] classify_general` and `classify_model`: a small model names the kind of a request the rules cannot. Off by default; it is a paid call. Nothing private is sent to it.
-- `[router] use = "learned"`: a router learned on this computer from your own ratings, used only while it beats the rules on answers it has not seen. Off by default; `crossvet tune` shows how it does.
-- `crossvet replay --routers`: compares the ways to route on your past questions, without calling a model.
+- `[router] plugin`: one place where a router of your own can plug in and suggest another slot or order ([Router plug-ins](https://github.com/j-zulick/crossvet-next/blob/v1.1.0/docs/ROUTER-PLUGIN.md)). Crossvet still decides: a model you name, your caps and private requests are out of its reach, and one that fails or is slow changes nothing. Without a plug-in nothing is different, and there is no new dependency.
 
 ### Unchanged
 - A model you name yourself is never switched, and the daily and per-call caps still stop a call.
-- Commands, tools and the history and lab files.
+- Commands, tools, the history and lab files, routing from scores and the BlockRun ranker.
 
 ## [1.0.13] - 2026-12-25
 

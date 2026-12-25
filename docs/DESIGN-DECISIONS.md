@@ -115,12 +115,7 @@ Each entry: the context, the decision, and what it costs.
 **Decision.** `limits.py` leaves those models out before anything orders or cuts the ladder, and the gate checks again. The facts come from `[capabilities]`; there is no built-in table, because a wrong or old fact would quietly take a good model away, and unknown leaves nothing out. The cap uses the same estimate as the check before the call. Leaving a model out never moves one of unknown cost forward.
 **Cost.** Without stated facts only the cap and Crossvet's own sending limits work. Sizes are estimates: four characters a token, and pictures are not counted.
 
-## 23. A failing provider rests, but only by order
-**Context.** While a provider is down, every `auto` request waits for it to fail before the next model is asked.
-**Decision.** `[router] cooldown_seconds` (off by default) puts its models last after a failure that says nothing about the request: no connection, a time limit, 408, 429 or 5xx. A bad request or a refused account does not count. Nothing is removed, so a slot with one provider still works, and a model you name is always called.
-**Cost.** The memory is per process: the terminal chat and the server each learn it for themselves.
-
-## 24. Two ways to name a slot beyond the rules, both off, and a free way to compare them
-**Context.** The rules call some requests "general", and one person's idea of a good answer differs from the rules'. Outside routers (RouteLLM, embedding routers, hosted ones) need training data, a model download or a service that sees every request.
-**Decision.** `classify_general` asks a small model for one word that code checks. `use = "learned"` counts words in your own rated answers, and must beat the rules on the newest answers, which it has not seen, before it decides anything. Neither ever sees or decides a private request. `crossvet replay --routers` compares the ways to route on your own history without a call.
-**Cost.** The small model costs a call and some waiting. The learned router needs 30 ratings and knows words, not meaning. A good rating counts for the slot the answer came from, which favours the rules.
+## 23. Other ways to route plug in; they are not built in
+**Context.** There are many ways to choose a model: resting a failing provider, learning from ratings, asking a small model, outside routers. Each one built in is more to read, set and test for everyone, also for the many who only name their models.
+**Decision.** Crossvet keeps its rules and offers one place to plug in ([ROUTER-PLUGIN.md](ROUTER-PLUGIN.md)): a package you install and name may suggest a slot and an order. It gets plain data and only the models Crossvet allows for the request. It is never asked about a private request or a model you named, its own model calls go through the caps and the log, it has a time limit, and any failure leaves Crossvet's own order. Installing a package without naming it changes nothing, and Crossvet gains no dependency.
+**Cost.** A plug-in is code with your rights: these checks catch mistakes, not malice. The data it gets is a promise to keep (version 1). Routing from scores and the router-core ranker came before this and stay where they are.

@@ -67,17 +67,17 @@ max_steps = 2          # extra models tried at most
 private_auto = true    # keep requests that look private in the private slot
 long_chars = 60000     # a request this long goes to the long slot
 use = "rules"          # rules | scores: from judged answers, the cheapest model within margin of the best ([score])
-                       # | learned: the slot your own ratings teach, while that beats the rules (`crossvet tune` shows it)
 margin = 0.3           # score points (1-5) a cheaper model may trail the best by
 explore = 0.05         # with use = "scores", this share of requests tries the second choice
 min_scores = 20        # judged answers a model needs for a kind before scores count for it
 auto_tune = false      # true: `crossvet tune auto` may accept one score route per kind a week, rolled back if scores drop
 ranker = "native"      # native | blockrun: BlockRun router-core may reorder the models these rules chose (docs/BLOCKRUN.md)
 blockrun_dist = ""     # router-core dist/index.js at the pinned commit; "" = CROSSVET_BLOCKRUN_DIST
-ranker_timeout = 5.0   # seconds before Crossvet keeps its own order
-cooldown_seconds = 0   # a provider that just failed (no connection, a time limit, 429, 5xx) goes last this long; 0 = off
-classify_general = false # true: a small model names the kind of a request the rules cannot (one short, paid call)
-classify_model = ""    # the model that does; "" = the cheapest in the quick slot
+ranker_timeout = 5.0   # seconds a ranker or a plug-in has before Crossvet keeps its own order
+plugin = ""            # an installed router that may suggest a slot and an order (docs/ROUTER-PLUGIN.md); "" = none
+
+# Settings of the router plug-in, handed to it as they are.
+[router.options]
 
 # Judge a sample of answers to build a leaderboard from your own use (`crossvet score run`, `crossvet leaderboard`).
 # Off by default: the answers are sent to a second vendor. Requests that look private are never judged.
