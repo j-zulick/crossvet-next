@@ -4,6 +4,17 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [1.0.12] - 2026-12-25
+
+### Fixed
+- The built-in price of `google:gemini-3.7-flash` changes by itself on 1 January 2027, from Google's introductory $0.75 / $3.75 per million tokens (input / output) to $1.50 / $7.50. Without this, `[limits] max_usd_per_day` and `max_usd_per_call` would count half of the real cost from that day. A running server switches without a restart, and answers logged before keep their cost.
+- Google names the day but not the time zone, so the change counts from midnight UTC (31 December, 7 PM in New York). For some hours the caps can count too much in the US, not too little.
+- The weekly report compares each answer with the strongest model at the price of that answer's own time.
+
+### Docs
+- Built-in prices checked again on 2026-12-25 against the vendors' pages: no other one has an end date.
+- Counts brought up to date: 616 offline tests.
+
 ## [1.0.11] - 2026-12-24
 
 ### Fixed
