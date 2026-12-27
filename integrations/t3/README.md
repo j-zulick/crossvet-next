@@ -15,7 +15,7 @@ Add Crossvet to `~/.t3/userdata/settings.json` under `mcpServers`. Once a provid
 
 To check it in T3, ask a thread to call `crossvet` `decide_claim` with the contents of `docs/examples/claim-decisions/broad-saturday-claim.json`. Expected: `"decision": "review_claim"`, `"reason": "claim_broader_than_passage"`.
 
-The tools T3 calls take the same inputs and return the same text in 1.1.2 as in 1.0.0, the version checked in T3 itself. New in 1.1.2: their descriptions tell the chat to show an answer you asked Crossvet for word for word, with the last line that names the model and cost.
+The tools T3 calls take the same inputs in 1.1.2 as in 1.0.0. New in 1.1.2: their descriptions tell the chat to show an answer you asked Crossvet for word for word, with the last line that names the model and cost.
 
 ## Roll back
 

@@ -8,11 +8,11 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ### Fixed
 - In T3 Code, Claude Code, Codex and other MCP apps, "Use Crossvet to answer: ..." shows Crossvet's whole answer with its last line, which names the model and cost. Before, the app's own agent often shortened it and left that line out. The tools now tell the agent when to show the answer word for word, and that it may use it freely when you asked for something else. The agent still decides, so this makes it likely, not certain.
-- An address in `OLLAMA_BASE_URL` or `LOCAL_BASE_URL` that cannot be read, such as one with letters as its port, gives a message that names the setting. Before, the command line and the MCP tools stopped with a traceback and the server answered with status 500. `auto` moves on to the next model.
+- An address in `OLLAMA_BASE_URL` or `LOCAL_BASE_URL` that cannot be read, such as one with letters as its port, gives a message that names the setting. Before, the command line stopped with a traceback, the MCP tools returned only "Error executing tool" and the server answered with status 500. `auto` moves on to the next model.
 - The message for Ollama that is not running shows port 0 as 0, not 80.
 
 ### Unchanged
-- The MCP tools' names, inputs and returned text, settings and history files.
+- The MCP tools' names and inputs, the text they return (except the two address messages above), settings and history files.
 
 ## [1.1.1] - 2026-12-27
 
