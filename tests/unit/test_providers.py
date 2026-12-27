@@ -142,7 +142,7 @@ OLLAMA = "ollama:gemma3"
 CLOSED = "cannot connect to Ollama at {}: check that Ollama is running there (on a Mac, open the Ollama app), then ask again"
 
 
-def failures(model, error):
+def failures(model, error, kind=Outage):
     """Return the error text of each of the four ways to call a model."""
     from crossvet import relay
 
@@ -155,15 +155,18 @@ def failures(model, error):
             lambda: list(relay.send_stream(model, {"messages": messages}, {}, transport)))
     said = set()
     for way in ways:
-        with pytest.raises(Outage) as caught:
+        with pytest.raises(ProviderError) as caught:
             way()
+        assert type(caught.value) is kind
+        assert kind is Outage or (caught.value.__cause__ is None and caught.value.__context__ is None)
         said.add(str(caught.value))
     return said
 
 
 @pytest.mark.parametrize("base, shown", [
     ("", "localhost:11434"), ("http://box.example:1234/v1/", "box.example:1234"), ("http://user:pw@box.example:1234/v1?x=1", "box.example:1234"),
-    ("http://box.example/v1", "box.example:80"), ("https://box.example/v1", "box.example:443"), ("http://[::1]:11434/v1", "[::1]:11434")])
+    ("http://box.example/v1", "box.example:80"), ("https://box.example/v1", "box.example:443"), ("http://[::1]:11434/v1", "[::1]:11434"),
+    ("http://localhost:0/v1", "localhost:0")])
 def test_ollama_that_is_not_running_says_what_to_do(monkeypatch, base, shown):
     monkeypatch.setenv("OLLAMA_BASE_URL", base)
     assert failures(OLLAMA, httpx.ConnectError("refused")) == {CLOSED.format(shown)}
@@ -179,3 +182,20 @@ def test_other_connection_errors_keep_their_text(monkeypatch):
     monkeypatch.setenv("LOCAL_BASE_URL", "http://localhost:11434/v1")  # Ollama's address, used as another provider
     assert failures("local:m", httpx.ConnectError("refused")) == {"ConnectError calling localhost"}
     assert failures("openai:gpt-6-luna", httpx.ConnectError("no route")) == {"ConnectError calling api.openai.com"}
+
+
+BAD_ADDRESSES = ["http://localhost:abc/v1", "http://localhost:99999/v1", "http://localhost:-1/v1", "http://[::1/v1", "http://xn--/v1",
+                 "http://user:made/up@box:1/v1"]
+
+
+@pytest.mark.parametrize("base", BAD_ADDRESSES)
+@pytest.mark.parametrize("name, model", [("OLLAMA_BASE_URL", OLLAMA), ("LOCAL_BASE_URL", "local:m")])
+def test_an_address_that_cannot_be_read_names_the_setting(monkeypatch, name, model, base):
+    monkeypatch.setenv(name, base)
+    said = {f"{name} is not a valid address: write it like http://localhost:11434/v1"}  # and nothing of the address itself
+    assert failures(model, httpx.ConnectError("not reached"), ProviderError) == said
+
+
+def test_an_address_without_http_keeps_its_text(monkeypatch):
+    monkeypatch.setenv("OLLAMA_BASE_URL", "localhost:11434")
+    assert failures(OLLAMA, httpx.UnsupportedProtocol("no scheme")) == {"UnsupportedProtocol calling "}

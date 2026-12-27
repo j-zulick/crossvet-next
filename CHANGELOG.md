@@ -4,6 +4,10 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+### Fixed
+- An address in `OLLAMA_BASE_URL` or `LOCAL_BASE_URL` that cannot be read, such as one with letters as its port, gives a message that names the setting. Before, the command line and the MCP tools stopped with a traceback and the server answered with status 500. `auto` moves on to the next model.
+- The message for Ollama that is not running shows port 0 as 0, not 80.
+
 ## [1.1.1] - 2026-12-27
 
 ### Fixed

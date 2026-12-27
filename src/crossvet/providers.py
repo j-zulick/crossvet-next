@@ -122,7 +122,7 @@ def no_connection(exc: httpx.HTTPError, url: str, provider: str) -> Outage:
     address = httpx.URL(url)
     if provider == "ollama" and isinstance(exc, httpx.ConnectError):
         host = f"[{address.host}]" if ":" in address.host else address.host
-        port = address.port or (443 if address.scheme == "https" else 80)
+        port = address.port if address.port is not None else 443 if address.scheme == "https" else 80
         return Outage(f"cannot connect to Ollama at {host}:{port}: check that Ollama is running there "
                       "(on a Mac, open the Ollama app), then ask again")
     return Outage(f"{type(exc).__name__} calling {address.host}")
@@ -155,12 +155,23 @@ def _anthropic_key() -> str:
     return key
 
 
+def _valid_address(base: str) -> bool:
+    """Whether ``base`` can be read as an address; the reason is not passed on, because it can quote a password."""
+    try:
+        port = httpx.URL(base).port
+    except (httpx.InvalidURL, ValueError):
+        return False
+    return port is None or 0 <= port <= 65535
+
+
 def _endpoint(provider: str) -> tuple[str, dict[str, str]]:
     """Return the chat-completions URL and headers for an OpenAI-style provider."""
     base, key_env = OPENAI_STYLE[provider]
     base = os.environ.get(BASE_URL_ENV.get(provider, ""), "") or base
     if not base:
         raise ProviderError("LOCAL_BASE_URL is not set")
+    if provider in BASE_URL_ENV and not _valid_address(base):
+        raise ProviderError(f"{BASE_URL_ENV[provider]} is not a valid address: write it like http://localhost:11434/v1")
     key = os.environ.get(key_env, "") if key_env else ""
     if key_env and not key and provider != "local":
         raise ProviderError(f"{key_env} is not set")
