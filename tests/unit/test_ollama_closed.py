@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from crossvet import cli, mcp_server
+from crossvet import cli, mcp_server, server
 from crossvet.config import parse
 from crossvet.core import Crossvet
 from crossvet.store import Store
@@ -47,12 +47,12 @@ def local_server(monkeypatch):
         def log_message(self, *args):
             pass
 
-    server = HTTPServer(("127.0.0.1", 0), Answers)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    monkeypatch.setenv("LOCAL_BASE_URL", f"http://127.0.0.1:{server.server_port}/v1")
+    answering = HTTPServer(("127.0.0.1", 0), Answers)
+    threading.Thread(target=answering.serve_forever, daemon=True).start()
+    monkeypatch.setenv("LOCAL_BASE_URL", f"http://127.0.0.1:{answering.server_port}/v1")
     yield
-    server.shutdown()
-    server.server_close()
+    answering.shutdown()
+    answering.server_close()
 
 
 def crossvet(**changes):
@@ -72,3 +72,21 @@ def test_auto_still_moves_on_to_the_next_model(closed, local_server):
     answer = cv.ask("auto", [{"role": "user", "content": "What is a good first question?"}])
     assert answer.model == LOCAL and answer.text == "Three questions."
     assert closed[:40] in json.dumps(answer.decision)
+
+
+def test_an_address_that_cannot_be_read_everywhere(local_server, monkeypatch, tmp_path, capsys):
+    from starlette.testclient import TestClient
+
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://localhost:abc/v1")
+    monkeypatch.setenv("CROSSVET_DB", str(tmp_path / "chat.db"))
+    said = "OLLAMA_BASE_URL is not a valid address"
+    assert cli.main(["ask", "-m", OLLAMA, "Hello?"]) != 0
+    err = capsys.readouterr().err
+    assert said in err and "Traceback" not in err
+    slot = [OLLAMA, LOCAL]
+    cv = crossvet(slots={"quick": slot, "balanced": slot, "strong": slot})
+    assert said in mcp_server.tools(cv)["ask_model"]("Hello?", model=OLLAMA)
+    reply = TestClient(server.create_app(cv, token="")).post("/v1/chat/completions", json={
+        "model": OLLAMA, "messages": [{"role": "user", "content": "Hello?"}]})
+    assert reply.status_code == 502 and said in reply.text
+    assert cv.ask("auto", [{"role": "user", "content": "What is a good first question?"}]).model == LOCAL

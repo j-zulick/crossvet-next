@@ -7,7 +7,7 @@ Crossvet chooses a model for `auto` with its own [rules](CHAT.md#letting-crossve
 Install it in the same environment as Crossvet, then name it in `crossvet.toml`:
 
 ```bash
-uv tool install --force "git+https://github.com/j-zulick/crossvet-next@v1.1.1" --with "git+https://github.com/OWNER/THE-ROUTER"
+uv tool install --force "git+https://github.com/j-zulick/crossvet-next@v1.1.2" --with "git+https://github.com/OWNER/THE-ROUTER"
 ```
 
 ```toml

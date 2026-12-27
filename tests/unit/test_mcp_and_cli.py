@@ -152,3 +152,24 @@ def test_terminal_chat_switches_models(monkeypatch, tmp_path, capsys, fake):
     assert [m["content"] for m in fake.calls[1][1]] == ["hello", "ok", "again"]
     out = capsys.readouterr().out
     assert "unknown model 'nope'" in out and "This conversation:" in out and "now talking to openai:gpt-6.1-sol" in out
+
+
+def test_the_tools_tell_the_agent_to_show_an_answer_the_user_asked_for(cv, fake):
+    import asyncio
+
+    server = mcp_server.build_server(cv)
+    listed = {t.name: t for t in asyncio.run(server.list_tools())}
+    for text in (listed["ask"].description, listed["ask_model"].description, server.instructions):
+        said = " ".join(text.split())
+        assert "If the user asked Crossvet to answer something, show them the " in said and "word for word, including" in said
+        assert "one step of a larger task, use it as needed." in said and "never write that last line yourself." in said
+    told = [n for n, t in listed.items() if "word for word" in (t.description or "")]
+    assert sorted(told) == ["ask", "ask_model"]
+    # what the tools return is as before: the answer, an empty line and the footer; an error has no footer
+    fake.on("openai:gpt-6-luna", "Three questions.")
+    tools = mcp_server.tools(cv)
+    answer = tools["ask_model"](Q, model="luna")
+    assert answer.startswith("Three questions.\n\n[crossvet: openai:gpt-6-luna") and answer.endswith("]")
+    assert tools["ask_model"](Q, model="nope").startswith("Crossvet could not get an answer from nope: ")
+    long = "x" * (mcp_server.MAX_TEXT + 1)
+    assert tools["ask_model"](long) == "The request is 60,001 characters; the limit is 60,000. Shorten it."
