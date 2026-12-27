@@ -14,6 +14,8 @@ uvx ruff@0.17.4 check src tests
 CROSSVET_LIVE=1 uv run pytest tests/live -q -rs   # real API calls with your keys (about $0.05)
 ```
 
+Before every push, run `scripts/check-local.sh`: it runs these checks and records the files that passed, and the pre-push hook it installs refuses any others.
+
 ## Rules that keep Crossvet honest
 - **A named model is never switched.** Crossvet chooses only when a request names `auto`, a slot or a goal, and every choice is explained (`/why`) and recorded.
 - **Guards stay in code:** spend caps, refused accounts, limits.
