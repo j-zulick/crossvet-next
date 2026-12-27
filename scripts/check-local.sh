@@ -15,7 +15,7 @@ cd "$(dirname "$0")/.." || exit 1
 record="$(cd "$(git rev-parse --git-common-dir)" && pwd)/checked-trees"
 tree=$(git rev-parse 'HEAD^{tree}') || exit 1
 tmp=$(mktemp -d) && trap 'rm -rf "$tmp"' EXIT
-failed=0; skipped=()
+failed=0
 
 if [ -n "$(git status --porcelain)" ]; then
   git status --short | head -20
@@ -32,7 +32,7 @@ run() {   # run NAME COMMAND...: the output is shown only when the command fails
   if "$@" > "$tmp/log" 2>&1; then echo "ok       $name"
   else tail -40 "$tmp/log"; echo "FAILED   $name"; failed=1; fi
 }
-not_run() { skipped+=("$1"); }
+not_run() { echo "NOT RUN  $1" >> "$tmp/not-run"; }
 secrets() {
   if ! gitleaks git --help > /dev/null 2>&1; then not_run "gitleaks (not installed, or too old)"
   elif ! git rev-parse -q --verify origin/main > /dev/null; then not_run "gitleaks (no origin/main to compare with)"
@@ -54,7 +54,7 @@ light() {   # the base install, as a new user gets it
     (light_commands) && "$tmp/light/bin/python" -m pytest -q -p no:cacheprovider tests/unit
 }
 
-run "push guard" bash scripts/test-pre-push.sh
+not_run "the push guard's own test (it pushes between throwaway folders, and this script pushes nothing)"
 run "install" uv sync --locked --all-extras
 run "lint" uvx ruff@0.17.4 check src tests
 run "unit tests" uv run pytest tests/unit -q
@@ -64,7 +64,7 @@ secrets
 not_run "the other Python versions"
 not_run "container test (needs Docker), SBOM"
 
-for name in ${skipped[@]+"${skipped[@]}"}; do echo "NOT RUN  $name"; done
+cat "$tmp/not-run"
 if [ "$(git rev-parse 'HEAD^{tree}')" != "$tree" ] || [ -n "$(git status --porcelain)" ]; then
   git status --short | head -20; echo "FAILED   files changed while the checks ran"; failed=1
 fi
