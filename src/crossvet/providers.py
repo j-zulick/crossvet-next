@@ -158,7 +158,8 @@ def _anthropic_key() -> str:
 def _valid_address(base: str) -> bool:
     """Whether ``base`` can be read as an address; the reason is not passed on, because it can quote a password."""
     try:
-        port = httpx.URL(base).port
+        address = httpx.URL(base)
+        port, _ = address.port, address.host  # an unreadable host raises only when it is asked for
     except (httpx.InvalidURL, ValueError):
         return False
     return port is None or 0 <= port <= 65535

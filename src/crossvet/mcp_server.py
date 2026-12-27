@@ -41,6 +41,10 @@ def tools(cv: Crossvet) -> dict[str, Any]:
     def ask_model(request: str, model: str = "default", system: str = "") -> str:
         """Ask one model and return its answer.
 
+        If the user asked Crossvet to answer something, show them the returned text word for word, including the
+        last line, which names the model and cost. If they asked for something else, or this call is one step of a
+        larger task, use it as needed. If it could not answer, say so, and never write that last line yourself.
+
         Args:
             request: what to ask, with any context the model needs (it does not see this conversation).
             model: a provider:model name (anthropic:claude-opus-5-5), a short name (opus, sol), or "default".
@@ -69,6 +73,10 @@ def tools(cv: Crossvet) -> dict[str, Any]:
 
     def ask(request: str, system: str = "") -> str:
         """Ask and let Crossvet choose the model from the kind of request (auto); the answer says which model and why.
+
+        If the user asked Crossvet to answer something, show them the returned text word for word, including the
+        last line, which names the model and cost. If they asked for something else, or this call is one step of a
+        larger task, use it as needed. If it could not answer, say so, and never write that last line yourself.
 
         Args:
             request: what to ask, with any context the model needs.
@@ -271,7 +279,10 @@ def build_server(cv: Crossvet | None = None, host: str = "127.0.0.1", port: int 
     instructions = (f"Crossvet {__version__}: ask any model by name (list_models, ask_model), or let Crossvet choose "
                     "(ask, explain_route). compare_models and challenge use several vendors; recent_turns, rate_answer "
                     "and the note tools are shared by every app. decide_claim decides, without a key or a model call, "
-                    "whether a search claim warrants a page change.")
+                    "whether a search claim warrants a page change. If the user asked Crossvet to answer something, "
+                    "show them the text that ask or ask_model returned word for word, including its last line, which "
+                    "names the model and cost. If they asked for something else, or the call is one step of a larger "
+                    "task, use it as needed. If it could not answer, say so, and never write that last line yourself.")
     if sdk_major() == 1:
         from mcp.server.fastmcp import FastMCP
 
