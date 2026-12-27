@@ -36,6 +36,12 @@ CROSSVET_LIVE=1 uv run pytest tests/live -q -rs    # real API calls with your ke
 uv run crossvet doctor                             # check keys and settings without calling a model
 ```
 
+## Before every push
+Run `scripts/check-local.sh` on the commit. It runs the CI checks that need no Docker and no browser, and records the files
+that passed. `.githooks/pre-push`, which its first run copies into this clone, refuses to push any others. To see a new
+test or check fail, run it here: never push a commit to watch CI fail. It names what it did not run; CI runs all of it.
+A fresh clone has no guard until that first run.
+
 ## Rules
 - Never read, print or commit `.env` or any key. `.env.example` lists every variable with an empty value.
 - A claim in the README, a release note or a doc must match the code and the tests in the same commit. Results are published only from real runs, with date, model ids and cost (`docs/live-runs/`). No made-up examples.
