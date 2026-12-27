@@ -136,3 +136,46 @@ def test_no_connection_and_a_time_limit_are_outages(monkeypatch, error):
         relay.send("openai:gpt-6-luna", {"messages": messages}, {}, transport)
     with pytest.raises(Outage):
         list(relay.send_stream("openai:gpt-6-luna", {"messages": messages}, {}, transport))
+
+
+OLLAMA = "ollama:gemma3"
+CLOSED = "cannot connect to Ollama at {}: check that Ollama is running there (on a Mac, open the Ollama app), then ask again"
+
+
+def failures(model, error):
+    """Return the error text of each of the four ways to call a model."""
+    from crossvet import relay
+
+    def fail(request):
+        raise error
+
+    transport, messages = httpx.MockTransport(fail), [{"role": "user", "content": "q"}]
+    ways = (lambda: providers.call(model, messages, 10, transport), lambda: list(providers.stream(model, messages, 10, transport)),
+            lambda: relay.send(model, {"messages": messages}, {}, transport),
+            lambda: list(relay.send_stream(model, {"messages": messages}, {}, transport)))
+    said = set()
+    for way in ways:
+        with pytest.raises(Outage) as caught:
+            way()
+        said.add(str(caught.value))
+    return said
+
+
+@pytest.mark.parametrize("base, shown", [
+    ("", "localhost:11434"), ("http://box.example:1234/v1/", "box.example:1234"), ("http://user:pw@box.example:1234/v1?x=1", "box.example:1234"),
+    ("http://box.example/v1", "box.example:80"), ("https://box.example/v1", "box.example:443"), ("http://[::1]:11434/v1", "[::1]:11434")])
+def test_ollama_that_is_not_running_says_what_to_do(monkeypatch, base, shown):
+    monkeypatch.setenv("OLLAMA_BASE_URL", base)
+    assert failures(OLLAMA, httpx.ConnectError("refused")) == {CLOSED.format(shown)}
+
+
+def test_other_connection_errors_keep_their_text(monkeypatch):
+    monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "x")
+    monkeypatch.setenv("LOCAL_BASE_URL", "http://localhost:1234/v1")
+    assert failures(OLLAMA, httpx.ReadTimeout("slow")) == {"ReadTimeout calling localhost"}
+    assert failures(OLLAMA, httpx.ConnectTimeout("slow")) == {"ConnectTimeout calling localhost"}
+    assert failures("local:m", httpx.ConnectError("refused")) == {"ConnectError calling localhost"}
+    monkeypatch.setenv("LOCAL_BASE_URL", "http://localhost:11434/v1")  # Ollama's address, used as another provider
+    assert failures("local:m", httpx.ConnectError("refused")) == {"ConnectError calling localhost"}
+    assert failures("openai:gpt-6-luna", httpx.ConnectError("no route")) == {"ConnectError calling api.openai.com"}

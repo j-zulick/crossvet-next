@@ -4,6 +4,14 @@ All notable changes to Crossvet. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-27
+
+### Fixed
+- When Ollama is not running, Crossvet says so and what to do: "cannot connect to Ollama at localhost:11434: check that Ollama is running there (on a Mac, open the Ollama app), then ask again". Before, it said only "ConnectError calling localhost". The address is the one you use (`OLLAMA_BASE_URL`).
+
+### Unchanged
+- `auto` still tries the next model when Ollama does not answer. Other connection errors, settings and history files are as in 1.1.0.
+
 ## [1.1.0] - 2026-12-25
 
 ### Fixed

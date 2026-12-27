@@ -25,7 +25,6 @@ import httpx
 
 from crossvet.providers import (
     ANTHROPIC_OPENAI_URL,
-    Outage,
     ProviderError,
     Reply,
     _anthropic_key,
@@ -33,6 +32,7 @@ from crossvet.providers import (
     _endpoint,
     _post,
     http_error,
+    no_connection,
     split,
     text_of,
 )
@@ -239,7 +239,7 @@ def send(model: str, body: dict[str, Any], state: State | None = None,
         reply = _summary(data, model)
         reply.state = state_from(raw.get("output") or [])
     else:
-        data = _post(url, headers, request, transport)
+        data = _post(url, headers, request, transport, split(model)[0])
         try:
             reply = _summary(data, model)
         except (KeyError, IndexError, TypeError, AttributeError) as exc:
@@ -310,7 +310,7 @@ def send_stream(model: str, body: dict[str, Any], state: State | None = None,
         reply.stop = "error"
     except httpx.HTTPError as exc:
         if not started_output:
-            raise Outage(f"{type(exc).__name__} calling {httpx.URL(url).host}") from exc
+            raise no_connection(exc, url, split(model)[0]) from exc
         reply.stop = "error"
     reply.truncated = reply.stop == "length"
     reply.seconds = round(time.monotonic() - started, 2)
