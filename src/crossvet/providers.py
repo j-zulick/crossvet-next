@@ -117,11 +117,10 @@ def available(provider: str) -> bool:
     return True if not name else bool(os.environ.get(name))
 
 
-def no_connection(exc: httpx.HTTPError, url: str) -> Outage:
+def no_connection(exc: httpx.HTTPError, url: str, provider: str) -> Outage:
     """Return the error for a request that got no answer; for Ollama that is not running, say what to do."""
     address = httpx.URL(url)
-    ollama = os.environ.get(BASE_URL_ENV["ollama"], "") or OPENAI_STYLE["ollama"][0]
-    if isinstance(exc, httpx.ConnectError) and url.startswith(ollama.rstrip("/") + "/"):
+    if provider == "ollama" and isinstance(exc, httpx.ConnectError):
         host = f"[{address.host}]" if ":" in address.host else address.host
         port = address.port or (443 if address.scheme == "https" else 80)
         return Outage(f"cannot connect to Ollama at {host}:{port}: check that Ollama is running there "
@@ -133,13 +132,14 @@ def _client(transport: httpx.BaseTransport | None) -> httpx.Client:
     return httpx.Client(timeout=TIMEOUT, transport=transport)
 
 
-def _post(url: str, headers: dict[str, str], body: dict[str, Any], transport: httpx.BaseTransport | None) -> dict[str, Any]:
+def _post(url: str, headers: dict[str, str], body: dict[str, Any], transport: httpx.BaseTransport | None,
+          provider: str = "") -> dict[str, Any]:
     host = httpx.URL(url).host
     try:
         with _client(transport) as client:
             response = client.post(url, headers=headers, json=body)
     except httpx.HTTPError as exc:
-        raise no_connection(exc, url) from exc
+        raise no_connection(exc, url, provider) from exc
     if response.status_code >= 400:
         raise http_error(response.status_code, host, response.text)
     try:
@@ -250,7 +250,7 @@ def stream(model: str, messages: list[dict[str, Any]], max_tokens: int = 4000,
         reply.stop = "error"
     except httpx.HTTPError as exc:
         if not pieces:
-            raise no_connection(exc, url) from exc
+            raise no_connection(exc, url, provider) from exc
         reply.stop = "error"
     reply.text = "".join(pieces)
     reply.truncated = reply.truncated or reply.stop in ("length", "max_tokens")

@@ -176,4 +176,6 @@ def test_other_connection_errors_keep_their_text(monkeypatch):
     assert failures(OLLAMA, httpx.ReadTimeout("slow")) == {"ReadTimeout calling localhost"}
     assert failures(OLLAMA, httpx.ConnectTimeout("slow")) == {"ConnectTimeout calling localhost"}
     assert failures("local:m", httpx.ConnectError("refused")) == {"ConnectError calling localhost"}
+    monkeypatch.setenv("LOCAL_BASE_URL", "http://localhost:11434/v1")  # Ollama's address, used as another provider
+    assert failures("local:m", httpx.ConnectError("refused")) == {"ConnectError calling localhost"}
     assert failures("openai:gpt-6-luna", httpx.ConnectError("no route")) == {"ConnectError calling api.openai.com"}
